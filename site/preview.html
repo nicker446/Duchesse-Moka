@@ -67,6 +67,59 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
   will-change: transform;
 }
 .crest canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* ---------- the menu (phones first): tapping the crest pours gold over the relief, then the view passes through the arch ---------- */
+.relief { transform-origin: 50% 29.75%; }
+.menu-open-btn { position: absolute; left: 50%; top: 29.75%; width: 52%; height: 15%; transform: translate(-50%, -50%);
+  border: 0; padding: 0; background: none; opacity: 0; pointer-events: none; }
+.menu-open-btn:focus-visible { opacity: 1; outline: 2px solid #b08a4a; outline-offset: 4px; border-radius: 12px; }
+.menu {
+  position: fixed; inset: 0; z-index: 20; display: flex; justify-content: center; overflow-y: auto;
+  background: #ece7e4 url("wall_r.jpg") right center / cover;
+  color: #6f655b; opacity: 0; visibility: hidden;
+  -webkit-mask-image: radial-gradient(circle at 50% var(--my, 30%), #000 var(--mr, 0%), transparent calc(var(--mr, 0%) + 18%));
+          mask-image: radial-gradient(circle at 50% var(--my, 30%), #000 var(--mr, 0%), transparent calc(var(--mr, 0%) + 18%));
+  font-family: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+}
+.menu.is-on { visibility: visible; }
+.menu-panel {
+  position: relative; width: min(92vw, 460px); margin: max(22px, env(safe-area-inset-top)) 0 max(22px, env(safe-area-inset-bottom));
+  padding: 30px 26px 34px; box-sizing: border-box; align-self: flex-start;
+  /* a carved double frame, like the relief's own */
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.85), inset -1px -1px 0 rgba(120,100,80,.18),
+              inset 0 0 0 9px rgba(236,231,228,0), inset 10px 10px 0 -9px rgba(120,100,80,.14), inset -10px -10px 0 -9px rgba(255,255,255,.9);
+  border-radius: 6px;
+}
+.menu-crest {
+  display: block; transform-origin: 0 0; width: 62%; aspect-ratio: 1024 / 716; margin: 2px auto 6px;
+  background: linear-gradient(160deg, #f0d9a2 0%, #c79a52 38%, #8e6630 62%, #e2bf7c 100%);
+  -webkit-mask: url("logo.png") center / contain no-repeat; mask: url("logo.png") center / contain no-repeat;
+  filter: drop-shadow(0 1px 0 rgba(255,255,255,.6));
+}
+.menu-note { text-align: center; font-size: 11px; letter-spacing: .3em; color: #a3988b; margin: 0 0 18px; text-transform: uppercase; }
+.menu-list { list-style: none; margin: 0; padding: 0; }
+.menu-list li + li { border-top: 1px solid rgba(120,100,80,.13); box-shadow: 0 -1px 0 rgba(255,255,255,.7); }
+.menu-item {
+  display: block; width: 100%; padding: 18px 6px 16px; border: 0; background: none; text-align: center; cursor: pointer;
+  font: inherit; color: inherit; -webkit-tap-highlight-color: transparent;
+}
+/* letters pressed into the plaster: light catches the lower lip, shade sits in the top */
+.menu-item b, .menu-item small { display: block; color: #b9ab9b; text-shadow: 0 1px 0 rgba(255,255,255,.95), 0 -1px 0 rgba(70,50,30,.5); }
+.menu-item b { font-size: 25px; font-weight: 600; letter-spacing: .16em; }
+.menu-item small { margin-top: 6px; font: italic 13px/1.2 Georgia, "Times New Roman", serif; letter-spacing: .12em; }
+/* touched: the carving fills with gold */
+.menu-item:active b, .menu-item:active small, .menu-item:focus-visible b, .menu-item:focus-visible small {
+  color: transparent; text-shadow: none;
+  background: linear-gradient(170deg, #f3dca4, #c29550 45%, #86602c 70%, #e6c582); -webkit-background-clip: text; background-clip: text;
+}
+.menu-item:focus-visible { outline: none; }
+.menu-back {
+  position: fixed; z-index: 21; left: max(14px, env(safe-area-inset-left)); top: max(14px, env(safe-area-inset-top));
+  padding: 8px 14px 8px 10px; border-radius: 999px; border: 1px solid rgba(120,100,80,.2);
+  background: rgba(236,231,228,.7); color: #7d7166; font: 14px/1 "Songti SC", Georgia, serif; letter-spacing: .1em;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); opacity: 0; visibility: hidden; transition: opacity .3s;
+}
+.menu.is-on ~ .menu-back { visibility: visible; }
+@media (min-width: 821px) { .menu-open-btn, .menu, .menu-back { display: none; } }
 </style>
 
 <main>
@@ -77,8 +130,23 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
       <div class="crest-shadow" id="crestShadow"></div>
       <div class="crest" id="crest"><canvas id="crestGl"></canvas></div>
     </div>
+    <button class="menu-open-btn" id="menuOpen" type="button" aria-controls="menu">打开菜单</button>
   </figure>
 </main>
+<!-- menu content is a placeholder until 落合 gives the real products -->
+<section class="menu" id="menu" aria-label="菜单" aria-hidden="true">
+  <div class="menu-panel">
+    <i class="menu-crest" role="img" aria-label="Duchesse Moka"></i>
+    <p class="menu-note">Menu · 菜单</p>
+    <ul class="menu-list">
+      <li><button class="menu-item" type="button"><b>意式咖啡</b><small>Espresso</small></button></li>
+      <li><button class="menu-item" type="button"><b>手冲单品</b><small>Pour-over</small></button></li>
+      <li><button class="menu-item" type="button"><b>冷萃</b><small>Cold Brew</small></button></li>
+      <li><button class="menu-item" type="button"><b>甜点</b><small>Pâtisserie</small></button></li>
+    </ul>
+  </div>
+</section>
+<button class="menu-back" id="menuBack" type="button">‹ 返回</button>
 <script>
   // one switch for both scripts: phones get the tall composition and tap ripples
   (() => {
@@ -171,6 +239,8 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
     uniform float uAspect, uIntro, uTime, uMetallic, uLight, uSpec, uAmbient, uBump, uShowNormal;
     uniform vec3 uPlaster, uBronze, uDeepC, uHighC, uBeanDeep, uBeanMid, uBeanHigh;
     uniform float uBeanMetal, uBeanGold;
+    uniform float uPour;         // seconds since the crest was tapped open; < 0 = no pour
+    uniform vec2 uPourSrc;       // where the gold leaves the crest (uv)
     ${noise}
     void main(){
       vec2 ar = vec2(uAspect, 1.0);
@@ -249,6 +319,36 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
       lit = (1.0 - exp(-lit * 1.6)) / (1.0 - exp(-1.6));    // highlights roll off instead of clipping
 
       vec3 col = mix(base, lit, reveal);
+
+      // molten gold (phones, opening the menu): it leaves the crest, runs fastest downward and along the carving,
+      // creeps slowly sideways and up, ripples while it flows, then sets as bronze; the beans light up as it reaches them
+      if (uPour > -0.5) {
+        float dx = abs(vUv.x - uPourSrc.x) * uAspect;
+        float down = max(uPourSrc.y - vUv.y, 0.0), up = max(vUv.y - uPourSrc.y, 0.0);
+        float groove = smoothstep(0.05, 0.5, 1.0 - n.z);
+        float drip = fbm(vec2(vUv.x * 22.0, vUv.y * 1.4)) * 0.5 + 0.5;          // vertical runs
+        float T = 0.15 + (dx * 1.6 + down * 1.3 + up * 3.2) * 1.15 + drip * 0.35 - groove * 0.08;
+        float fill = smoothstep(T, T + 0.09, uPour);
+        if (fill > 0.0) {
+          float edge = exp(-pow((uPour - T - 0.05) / 0.05, 2.0));
+          float settle = smoothstep(T + 0.15, T + 1.1, uPour);
+          vec2 wob = vec2(fbm(vUv * vec2(26.0, 9.0) + vec2(0.0, uTime * 2.2)), fbm(vUv * vec2(26.0, 9.0) + vec2(4.3, uTime * 2.2)));
+          vec3 pn = normalize(vec3(n.xy + wob * 0.45 * (1.0 - settle), n.z));
+          vec3 Hp = normalize(normalize(vec3(-0.35, 0.55, 0.75)) + V);
+          float wet = pow(max(dot(pn, Hp), 0.0), 36.0) * (0.25 + 0.75 * (1.0 - settle));
+          float beanHit = bean * exp(-pow((uPour - T - 0.45) / 0.35, 2.0));     // a glow as the gold reaches each bean
+          // no broad lamp sheen here: on the flat wall it reads as a white blur, not as metal
+          float wrapP = clamp((dot(pn, L) + 0.6) / 1.6, 0.0, 1.0);
+          vec3 molten = ramp * (0.58 + 0.36 * wrapP)
+                      + cHigh * box * 0.12 - ramp * under * 0.2
+                      + catchlight + glint * 0.5
+                      + vec3(1.0, 0.9, 0.7) * wet * 0.4
+                      + vec3(0.95, 0.66, 0.3) * edge * 0.35
+                      + cHigh * beanHit * 0.4;
+          molten = (1.0 - exp(-molten * 1.6)) / (1.0 - exp(-1.6));
+          col = mix(col, molten, fill);
+        }
+      }
       col = mix(col, texture2D(uNormal, vUv).rgb, uShowNormal);
 
       // entrance: plaster dust settles into the carving, top to bottom
@@ -300,6 +400,7 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
       uRip: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0, 0, -1)) },
       uPlaster: { value: new THREE.Color('#e3e0d8') }, uBronze: { value: new THREE.Color() }, uDeepC: { value: new THREE.Color() }, uHighC: { value: new THREE.Color() },
       uBeanDeep: { value: new THREE.Color() }, uBeanMid: { value: new THREE.Color() }, uBeanHigh: { value: new THREE.Color() }, uBeanMetal: { value: 0.85 }, uBeanGold: { value: 0.62 },
+      uPour: { value: -1 }, uPourSrc: { value: new THREE.Vector2(0.5, 1 - 0.29749) },
     },
   });
   const trailScene = new THREE.Scene(); trailScene.add(new THREE.Mesh(quad, trailMat));
@@ -339,6 +440,7 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
   }
 
   // ---------- loop ----------
+  let pourT = -1;
   let visible = true, introStart = -1, clockT = 0, last = performance.now(), dirty = true, wasIdle = false;
   new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(host);
   function resize() {
@@ -376,13 +478,19 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
       renderer.setRenderTarget(rtA); renderer.render(trailScene, camera);
       [rtA, rtB] = [rtB, rtA];
     }
+    const pouring = pourT >= 0;
     // nothing moves once the sheen has faded: keep the last frame and leave the GPU alone
-    const settled = idle && !introRunning && !dirty;
+    const settled = idle && !introRunning && !dirty && !pouring;
     if (settled && wasIdle) return;
     wasIdle = idle && !introRunning; dirty = false;
     renderer.setRenderTarget(null);
     mainMat.uniforms.uTrail.value = rtB.texture;
     mainMat.uniforms.uCursor.value.copy(cur);
+    mainMat.uniforms.uPour.value = pouring ? pourT : -1;
+    if (pouring) {   // a lamp that follows the gold down the wall
+      const src = mainMat.uniforms.uPourSrc.value;
+      mainMat.uniforms.uCursor.value.set(0.5 + 0.18 * Math.sin(clockT * 1.1), src.y - Math.min(pourT * 0.42, 0.62));
+    }
     mainMat.uniforms.uTime.value = clockT;
     renderer.render(mainScene, camera);
   }
@@ -401,7 +509,7 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
     dirty = true;
   }
   applyParams();
-  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams };
+  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams, pour: v => { pourT = v; dirty = true; } };
 })();
 </script>
 <script>
@@ -535,6 +643,12 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
     inHost = true;
   }
   const MOBILE = !!window.DM_MOBILE;
+  if (MOBILE) {
+    host.addEventListener('click', e => {
+      const r = wrap.getBoundingClientRect();
+      if (onLetters((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height) && window.DM_MENU) window.DM_MENU.open();
+    });
+  }
   if (!MOBILE) {
     host.addEventListener('pointermove', track);
     host.addEventListener('pointerenter', track);
@@ -572,7 +686,8 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
     if (MOBILE) {
       const t = window.DM_TAP;
       hoverT = 0;
-      if (t) {
+      if (window.DM_CREST_HOLD) { hoverT = 1; px = 0.5; py = 0.42; inHost = true; }
+      else if (t) {
         const r = wrap.getBoundingClientRect();
         const u = (t.x - r.left) / r.width, v = (t.y - r.top) / r.height;
         if (onLetters(u, v) && now - t.at < 2600) { hoverT = 1; px = u; py = v; inHost = true; }
@@ -605,6 +720,94 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
     renderer.render(scene, camera);
   }
   requestAnimationFrame(frame);
+})();
+</script>
+<script>
+// ---------- phones: tap the crest -> molten gold runs down the relief -> the view passes through the arch into the menu ----------
+(() => {
+  if (!window.DM_MOBILE) return;
+  const host = document.getElementById('relief'), menu = document.getElementById('menu'), back = document.getElementById('menuBack');
+  const openBtn = document.getElementById('menuOpen');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const CREST_Y = 0.2975;                         // crest centre, fraction of the relief's height
+  const clamp01 = v => Math.max(0, Math.min(1, v));
+  const easeIn = t => t * t * t, easeOut = t => 1 - Math.pow(1 - t, 3), easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  // timeline (seconds): gold pours 0 -> 2.0; the view pushes into the arch 1.7 -> 2.7; the menu opens out of the arch 2.1 -> 2.9
+  const POUR_END = 2.0, ZOOM = [1.7, 2.7], REVEAL = [2.1, 2.9], DONE = 2.9, ZOOM_MAX = 2.8;
+  let state = 'idle', t0 = 0, raf = 0, pourAtClose = 0;
+  const wrap = document.getElementById('crestWrap'), crestEl = document.getElementById('crest'), mCrest = menu.querySelector('.menu-crest');
+  let mRest = null;                               // the menu crest's own place, measured without any transform
+
+  function paint(pour, zoom, reveal) {
+    if (window.DM_RELIEF && window.DM_RELIEF.pour) window.DM_RELIEF.pour(pour);
+    host.style.transform = zoom > 0 ? `scale(${(1 + (ZOOM_MAX - 1) * zoom).toFixed(4)})` : '';
+    // the menu opens as a widening circle from the crest, so it seems to lie beyond the arch
+    const r = host.getBoundingClientRect();
+    menu.style.setProperty('--my', ((r.top + r.height * CREST_Y) / innerHeight * 100).toFixed(1) + '%');
+    menu.style.setProperty('--mr', (reveal * 130 - 18).toFixed(1) + '%');
+    const op = Math.min(1, reveal * 1.6);
+    menu.style.opacity = op.toFixed(3);
+    back.style.opacity = clamp01((reveal - 0.6) / 0.4).toFixed(3);
+    // the gold crest itself glides from the arch to the head of the menu: the relief's crest hands over to the menu's
+    wrap.style.opacity = reveal > 0 ? (1 - op).toFixed(3) : '';
+    if (reveal > 0 && reveal < 1) {
+      if (!mRest) { mCrest.style.transform = 'none'; mRest = mCrest.getBoundingClientRect(); }
+      const w = crestEl.getBoundingClientRect(), k = easeInOut(reveal);   // the lifted, slightly grown crest, where it really is
+      const sc = w.width / mRest.width;
+      const x = (w.left - mRest.left) * (1 - k), y = (w.top - mRest.top) * (1 - k), z = sc + (1 - sc) * k;
+      mCrest.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${z.toFixed(4)})`;
+    } else mCrest.style.transform = '';
+  }
+  addEventListener('resize', () => { mRest = null; });
+  function show(on) {
+    menu.classList.toggle('is-on', on); menu.setAttribute('aria-hidden', on ? 'false' : 'true');
+    host.setAttribute('aria-hidden', on ? 'true' : 'false');
+  }
+  function settleOpen() {
+    state = 'open'; paint(POUR_END + 1, 1, 1);
+    menu.style.webkitMaskImage = menu.style.maskImage = 'none';
+    const first = menu.querySelector('.menu-item'); if (first) first.focus({ preventScroll: true });
+  }
+  function open() {
+    if (state !== 'idle') { if (state === 'opening') { cancelAnimationFrame(raf); settleOpen(); } return; }   // a second tap skips ahead
+    state = 'opening'; window.DM_CREST_HOLD = true; show(true);
+    menu.style.webkitMaskImage = menu.style.maskImage = '';
+    if (history.state?.dmMenu !== true) history.pushState({ dmMenu: true }, '', '#menu');
+    if (reduce) { paint(-1, 0, 0); settleOpen(); return; }
+    t0 = performance.now();
+    const step = now => {
+      const t = (now - t0) / 1000;
+      paint(t, easeIn(clamp01((t - ZOOM[0]) / (ZOOM[1] - ZOOM[0]))), easeOut(clamp01((t - REVEAL[0]) / (REVEAL[1] - REVEAL[0]))));
+      if (t < DONE) raf = requestAnimationFrame(step); else settleOpen();
+    };
+    raf = requestAnimationFrame(step);
+  }
+  function close() {
+    if (state === 'idle' || state === 'closing') return;
+    cancelAnimationFrame(raf); state = 'closing';
+    menu.style.webkitMaskImage = menu.style.maskImage = '';
+    if (reduce) { finishClose(); return; }
+    // reverse: the menu folds back into the arch, the view pulls out, the gold drains back up into the crest
+    t0 = performance.now(); pourAtClose = POUR_END + 0.2;
+    const step = now => {
+      const t = (now - t0) / 1000;
+      const k = clamp01(t / 0.6), z = clamp01(t / 0.9), d = clamp01((t - 0.3) / 1.3);
+      paint(pourAtClose * (1 - easeInOut(d)), 1 - easeInOut(z), 1 - easeOut(k));
+      if (t < 1.6) raf = requestAnimationFrame(step); else finishClose();
+    };
+    raf = requestAnimationFrame(step);
+  }
+  function finishClose() {
+    state = 'idle'; paint(-1, 0, 0); show(false); window.DM_CREST_HOLD = false;
+    openBtn.focus({ preventScroll: true });
+  }
+
+  // the crest script owns the letters' hit test; it calls this when a tap lands on them
+  window.DM_MENU = { open };
+  openBtn.addEventListener('click', open);
+  back.addEventListener('click', () => { if (history.state?.dmMenu) history.back(); else close(); });
+  addEventListener('popstate', () => { if (!history.state?.dmMenu) close(); });
+  if (location.hash === '#menu') history.replaceState(null, '', location.pathname + location.search);
 })();
 </script>
 </body></html>
