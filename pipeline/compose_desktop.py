@@ -1,6 +1,7 @@
 import os, sys, numpy as np, cv2
 from PIL import Image
 I, out, dy = sys.argv[1], sys.argv[2], int(sys.argv[3])
+LOGO_CY = float(os.environ.get('LOGO_CY', 300))
 plate = np.array(Image.open(f'{I}/6.webp').convert('RGB')).astype(np.float32)/255
 cut = np.array(Image.open(f'{I}/5.webp')).astype(np.float32)/255
 h, w = plate.shape[:2]
@@ -16,6 +17,6 @@ cv2.imwrite(f'{out}/mask_sam.jpg', (m*255).astype(np.uint8), [cv2.IMWRITE_JPEG_Q
 # mock with the crest where it sits now (size 0.89 of a 420 px box centred at y 300)
 logo = Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'site', 'logo.png')); lw = int(420*0.89); lh = round(lw*logo.height/logo.width)
 l = np.array(logo.resize((lw, lh), Image.LANCZOS)).astype(np.float32)/255; la = np.clip((l[...,3:]-0.35)/0.3, 0, 1)
-mock = comp.copy(); x0 = w//2 - lw//2; y0 = int(300 - lh/2)
+mock = comp.copy(); x0 = w//2 - lw//2; y0 = int(LOGO_CY - lh/2)
 mock[y0:y0+lh, x0:x0+lw] = l[...,:3]*la*(1.0 - (1-0.92)) + mock[y0:y0+lh, x0:x0+lw]*(1-la)
 Image.fromarray((mock*255).astype(np.uint8)).resize((w//2, h//2)).save(f'{out}/mock_{dy}.jpg', quality=88)

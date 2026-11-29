@@ -6,14 +6,15 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; P="$ROOT/pipeline"
 CUT="${1:?cutout path}"; DEPTH_PY="${DEPTH_PY:-python3}"
+DY="${DY:-90}"; LOGO_CY="${LOGO_CY:-250}"   # desktop: figures moved up DY px; crest centre y in the 1448 px frame
 W="$ROOT/build"; mkdir -p "$W/I" "$W/d" "$W/m"
 cp "$ROOT/assets/source/06_plate.webp" "$W/I/6.webp"
 python3 "$P/prep_cutout.py" "$CUT" "$W/I/5.webp"                 # fit into the 1086x1448 frame
-# desktop: figures moved up 40 px
-python3 "$P/compose_desktop.py" "$W/I" "$W/d" 40
+# desktop
+LOGO_CY="$LOGO_CY" python3 "$P/compose_desktop.py" "$W/I" "$W/d" "$DY"
 "$DEPTH_PY" "$P/depth.py" "$W/d/base.png" "$W/d"
 python3 "$P/maps_v2.py" "$W/d/base.png" "$W/d" 10 2.0
-python3 "$P/soft_shadow.py" "$W/I" "$W/d" 40 30 0.3 0.16
+python3 "$P/soft_shadow.py" "$W/I" "$W/d" "$DY" 30 0.3 0.16
 # mobile: iPhone 9:19.5 composition, crest box 640 px wide centred at y 700
 python3 "$P/compose_mobile.py" "$W/I" "$W/m" 640 700
 "$DEPTH_PY" "$P/depth.py" "$W/m/base.png" "$W/m"

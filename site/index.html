@@ -519,7 +519,7 @@ main { min-height: 100svh; display: flex; flex-direction: column; justify-conten
                         lift: 0.7, grow: 0.08, tilt: 1, shBlur: 6.5, shDist: 1, shAlpha: 0 };
   const CP = { ...CP_DEFAULTS };
   // crest box in % of the relief: desktop 420 px wide at y 300 of 1086 x 1448; phone 640 px wide at y 700 of 1086 x 2353
-  const BOX = window.DM_MOBILE ? { cx: 50, cy: 29.749, w: 58.932, h: 19.040 } : { cx: 50, cy: 20.718, w: 38.674, h: 20.304 };
+  const BOX = window.DM_MOBILE ? { cx: 50, cy: 29.749, w: 58.932, h: 19.040 } : { cx: 50, cy: 17.265, w: 38.674, h: 20.304 };
   function applyCP() {
     const w = BOX.w * CP.size, h = BOX.h * CP.size;
     wrap.style.width = w + '%'; wrap.style.height = h + '%';
