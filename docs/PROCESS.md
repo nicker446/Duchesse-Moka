@@ -38,16 +38,22 @@
   - 手机上点到字，金色保持 2.6 秒。
 - **手机判断**：`max-width: 820px`。布局切换时防抖重载。
 
-## 4. 本地检查
+## 4. 涂色工具
+
+- 页面：`site/editor.html`，由 `tools/make_editor.py` 从 `site/index.html` 加上 `tools/editor_panel.html` 生成。改了网站之后要重新生成，并重新发布工具页（https://claude.ai/artifact/HnATqdzQ6qK1j2P3cKz9mw）。
+- 同步落合的修改：用 ArtifactData 读 `edits/mask` 拿到素材 id，用 Artifact read 的 path 参数下载这张 PNG，运行 `python3 tools/apply_mask.py <png>`，然后发布网站、记日志、推送。
+- 注意：重跑 `pipeline/build.sh` 会用自动生成的遮罩覆盖 `site/mask.jpg`。手动涂过的遮罩要另外保存在 `assets/masks/`，重建后再套回去。
+
+## 5. 本地检查
 
 - 每次改完 `site/index.html` 都要跑 `tools/make_preview.sh`，否则 `preview.html` 是旧代码。
 
-## 5. 发布
+## 6. 发布
 
 - claude.ai Artifact（私有）：https://claude.ai/artifact/WGym2aWFZPBH62u4S8LrNV ，需要通过页面的 Share 菜单分享。
 - Artifact 发布时会自动加上 viewport 外壳，所以本地测试用 `preview.html`（同样的外壳）。
 
-## 6. 试过但放弃的方案
+## 7. 试过但放弃的方案
 
 | 方案 | 放弃原因 |
 |---|---|

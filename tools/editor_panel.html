@@ -1,0 +1,230 @@
+<!-- ===== mask painter (added by tools/make_editor.py) ===== -->
+<style>
+.ed-overlay { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; opacity: .55; cursor: none; touch-action: none; }
+.ed-overlay[hidden] { display: none; }
+.ed-ring { position: fixed; z-index: 30; pointer-events: none; border-radius: 50%; border: 1.5px solid rgba(40,30,20,.85); box-shadow: 0 0 0 1px rgba(255,255,255,.8); transform: translate(-50%,-50%); display: none; }
+.ed-panel {
+  position: fixed; z-index: 40; left: 50%; bottom: 18px; transform: translateX(-50%);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; max-width: calc(100vw - 32px);
+  padding: 10px 14px; border-radius: 14px; background: rgba(28,24,20,.86); color: #f2ece2;
+  font: 13px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 8px 30px rgba(0,0,0,.25);
+}
+.ed-group { display: flex; align-items: center; gap: 4px; }
+.ed-label { color: #b9ad9b; margin-right: 2px; }
+.ed-panel button {
+  font: inherit; color: inherit; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14);
+  border-radius: 8px; padding: 6px 10px; cursor: pointer;
+}
+.ed-panel button:hover { background: rgba(255,255,255,.16); }
+.ed-panel button[aria-pressed="true"] { background: #c9a25a; border-color: #c9a25a; color: #1c1712; }
+.ed-panel button:disabled { opacity: .35; cursor: default; }
+.ed-panel input[type=range] { width: 92px; accent-color: #c9a25a; }
+.ed-val { min-width: 30px; color: #d8cdbb; font-variant-numeric: tabular-nums; }
+.ed-sep { width: 1px; align-self: stretch; background: rgba(255,255,255,.14); }
+.ed-status { color: #b9ad9b; min-width: 120px; }
+.ed-primary { background: #c9a25a !important; border-color: #c9a25a !important; color: #1c1712 !important; font-weight: 600; }
+.ed-help { position: fixed; z-index: 40; right: 16px; top: 14px; padding: 8px 12px; border-radius: 10px; background: rgba(28,24,20,.78); color: #e9e1d4; font: 12px/1.6 -apple-system, "PingFang SC", sans-serif; }
+</style>
+<div class="ed-ring" id="edRing"></div>
+<div class="ed-help">B 涂色 · E 擦除 · P 预览 · [ ] 笔刷大小 · H 隐藏遮罩 · ⌘Z 撤销 · ⇧⌘Z 重做</div>
+<div class="ed-panel" id="edPanel" role="toolbar" aria-label="涂色工具">
+  <div class="ed-group"><span class="ed-label">涂哪层</span>
+    <button id="edLayerG" aria-pressed="true" title="鼠标划过时变成金色古铜的区域">咖啡豆金色</button>
+    <button id="edLayerR" aria-pressed="false" title="鼠标划过时会出现金属光泽的区域">浮雕光泽区域</button>
+  </div>
+  <div class="ed-sep"></div>
+  <div class="ed-group">
+    <button id="edPaint" aria-pressed="true">涂色</button>
+    <button id="edErase" aria-pressed="false">擦除</button>
+    <button id="edPreview" aria-pressed="false">预览效果</button>
+  </div>
+  <div class="ed-sep"></div>
+  <div class="ed-group"><span class="ed-label">大小</span><input id="edSize" type="range" min="3" max="160" value="28"><span class="ed-val" id="edSizeV"></span></div>
+  <div class="ed-group"><span class="ed-label">柔边</span><input id="edSoft" type="range" min="0" max="100" value="40"><span class="ed-val" id="edSoftV"></span></div>
+  <div class="ed-group"><span class="ed-label">力度</span><input id="edFlow" type="range" min="5" max="100" value="100"><span class="ed-val" id="edFlowV"></span></div>
+  <div class="ed-group"><span class="ed-label">放大</span><input id="edZoom" type="range" min="100" max="300" step="10" value="100"><span class="ed-val" id="edZoomV"></span></div>
+  <div class="ed-sep"></div>
+  <div class="ed-group">
+    <button id="edUndo" disabled>撤销</button><button id="edRedo" disabled>重做</button>
+    <button id="edShow" aria-pressed="true">显示遮罩</button>
+    <button id="edReset">恢复网站原版</button>
+  </div>
+  <div class="ed-sep"></div>
+  <div class="ed-group">
+    <button id="edSave" class="ed-primary">保存</button>
+    <button id="edDownload" hidden>下载 PNG</button>
+    <span class="ed-status" id="edStatus" role="status">载入中…</span>
+  </div>
+</div>
+<script>
+(() => {
+  const W = 1086, H = 1448, MAX_UNDO = 15;
+  const $ = id => document.getElementById(id);
+  const host = $('relief'), main = document.querySelector('main');
+  const status = t => { $('edStatus').textContent = t; };
+  const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
+  // two layers kept as white-with-alpha: alpha = how strongly that pixel belongs to the layer
+  const layers = { R: mk(), G: mk() };
+  const lctx = { R: layers.R.getContext('2d', { willReadFrequently: true }), G: layers.G.getContext('2d', { willReadFrequently: true }) };
+  const overlay = mk(); overlay.className = 'ed-overlay'; host.appendChild(overlay);
+  const octx = overlay.getContext('2d');
+  const TINT = { G: 'rgb(214,150,40)', R: 'rgb(40,120,200)' };
+  let layer = 'G', mode = 'paint', showMask = true, changed = false;
+  const undo = [], redo = [];
+
+  // ---------- the WebGL page hands us its mask canvas once it is up ----------
+  const ready = new Promise(res => { const t = setInterval(() => { if (window.DM_EDIT) { clearInterval(t); res(window.DM_EDIT); } }, 50); });
+
+  function loadImage(src) {
+    return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
+  }
+  function fromMaskImage(im) {
+    const c = mk(), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, W, H);
+    const src = x.getImageData(0, 0, W, H).data;
+    for (const k of ['R', 'G']) {
+      const img = lctx[k].createImageData(W, H), d = img.data, ch = k === 'R' ? 0 : 1;
+      for (let i = 0; i < d.length; i += 4) { d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = src[i + ch]; }
+      lctx[k].putImageData(img, 0, 0);
+    }
+  }
+  // write a rect of both layers into the mask the shader reads (R = relief, G = beans)
+  function compose(x0 = 0, y0 = 0, w = W, h = H) {
+    x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0));
+    w = Math.min(W - x0, Math.ceil(w)); h = Math.min(H - y0, Math.ceil(h)); if (w <= 0 || h <= 0) return;
+    const r = lctx.R.getImageData(x0, y0, w, h).data, g = lctx.G.getImageData(x0, y0, w, h).data;
+    const m = edit.ctx.createImageData(w, h), d = m.data;
+    for (let i = 0; i < d.length; i += 4) { d[i] = r[i + 3]; d[i + 1] = g[i + 3]; d[i + 2] = 0; d[i + 3] = 255; }
+    edit.ctx.putImageData(m, x0, y0); edit.touch();
+    drawOverlay(x0, y0, w, h);
+  }
+  function drawOverlay(x0 = 0, y0 = 0, w = W, h = H) {
+    octx.save(); octx.clearRect(x0, y0, w, h);
+    octx.beginPath(); octx.rect(x0, y0, w, h); octx.clip();
+    octx.drawImage(layers[layer], 0, 0);
+    octx.globalCompositeOperation = 'source-in'; octx.fillStyle = TINT[layer]; octx.fillRect(x0, y0, w, h);
+    octx.restore();
+  }
+
+  // ---------- brush ----------
+  const size = () => +$('edSize').value, soft = () => +$('edSoft').value / 100, flow = () => +$('edFlow').value / 100;
+  function dab(x, y) {
+    const c = lctx[layer], r = size();
+    const g = c.createRadialGradient(x, y, 0, x, y, r);
+    const a = flow();
+    g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(Math.max(0, 1 - soft()) * 0.999, `rgba(255,255,255,${a})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.globalCompositeOperation = mode === 'erase' ? 'destination-out' : 'source-over';
+    c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    c.globalCompositeOperation = 'source-over';
+  }
+  function toMask(e) { const b = overlay.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * H]; }
+  let drawing = false, last = null;
+  function stroke(e) {
+    const [x, y] = toMask(e), r = size();
+    if (!last) { dab(x, y); compose(x - r, y - r, 2 * r, 2 * r); last = [x, y]; return; }
+    const [lx, ly] = last, dist = Math.hypot(x - lx, y - ly), step = Math.max(1, r * 0.25), n = Math.ceil(dist / step);
+    // with a light flow, overlapping dabs build up like an airbrush; spacing keeps the build-up even
+    for (let i = 1; i <= n; i++) dab(lx + (x - lx) * i / n, ly + (y - ly) * i / n);
+    compose(Math.min(x, lx) - r, Math.min(y, ly) - r, Math.abs(x - lx) + 2 * r, Math.abs(y - ly) + 2 * r);
+    last = [x, y];
+  }
+  function snapshot() { const c = mk(); c.getContext('2d').drawImage(layers[layer], 0, 0); return { layer, c }; }
+  function restore(s) {
+    const cur = { layer: s.layer, c: mk() }; cur.c.getContext('2d').drawImage(layers[s.layer], 0, 0);
+    lctx[s.layer].clearRect(0, 0, W, H); lctx[s.layer].drawImage(s.c, 0, 0);
+    compose(); return cur;
+  }
+  function syncUndo() { $('edUndo').disabled = !undo.length; $('edRedo').disabled = !redo.length; }
+  overlay.addEventListener('pointerdown', e => {
+    if (mode === 'preview') return;
+    overlay.setPointerCapture(e.pointerId); drawing = true; last = null;
+    undo.push(snapshot()); if (undo.length > MAX_UNDO) undo.shift(); redo.length = 0; syncUndo();
+    stroke(e); markChanged();
+  });
+  overlay.addEventListener('pointermove', e => { ring(e); if (drawing) stroke(e); });
+  const end = () => { drawing = false; last = null; };
+  overlay.addEventListener('pointerup', end); overlay.addEventListener('pointercancel', end);
+  overlay.addEventListener('pointerleave', () => { $('edRing').style.display = 'none'; });
+  function ring(e) {
+    const el = $('edRing'), b = overlay.getBoundingClientRect(), d = size() * 2 * b.width / W;
+    el.style.display = 'block'; el.style.width = el.style.height = d + 'px'; el.style.left = e.clientX + 'px'; el.style.top = e.clientY + 'px';
+  }
+  function markChanged() { changed = true; status('有未保存的修改'); }
+
+  // ---------- controls ----------
+  function setMode(m) {
+    mode = m;
+    for (const [id, v] of [['edPaint', 'paint'], ['edErase', 'erase'], ['edPreview', 'preview']]) $(id).setAttribute('aria-pressed', String(m === v));
+    window.DM_PAINTING = m !== 'preview';
+    overlay.style.pointerEvents = m === 'preview' ? 'none' : 'auto';
+    overlay.hidden = m === 'preview' || !showMask;
+    if (m !== 'preview') overlay.hidden = false, overlay.style.opacity = showMask ? '.55' : '0';
+    if (m === 'preview') $('edRing').style.display = 'none';
+  }
+  function setLayer(k) { layer = k; $('edLayerG').setAttribute('aria-pressed', String(k === 'G')); $('edLayerR').setAttribute('aria-pressed', String(k === 'R')); drawOverlay(); }
+  $('edPaint').onclick = () => setMode('paint'); $('edErase').onclick = () => setMode('erase'); $('edPreview').onclick = () => setMode('preview');
+  $('edLayerG').onclick = () => setLayer('G'); $('edLayerR').onclick = () => setLayer('R');
+  $('edShow').onclick = () => { showMask = !showMask; $('edShow').setAttribute('aria-pressed', String(showMask)); setMode(mode); };
+  $('edUndo').onclick = () => { const s = undo.pop(); if (s) { redo.push(restore(s)); syncUndo(); markChanged(); } };
+  $('edRedo').onclick = () => { const s = redo.pop(); if (s) { undo.push(restore(s)); syncUndo(); markChanged(); } };
+  const label = (id, f) => { const u = () => { $(id + 'V').textContent = f(+$(id).value); }; $(id).addEventListener('input', u); u(); };
+  label('edSize', v => v); label('edSoft', v => v + '%'); label('edFlow', v => v + '%'); label('edZoom', v => v + '%');
+  $('edZoom').addEventListener('input', () => {
+    const z = +$('edZoom').value / 100; host.style.width = (z * 100) + '%'; host.style.maxWidth = 'none';
+    main.style.overflowX = z > 1 ? 'auto' : ''; dispatchEvent(new Event('resize'));
+  });
+  $('edReset').onclick = async () => {
+    if (!confirm('把两层都恢复成网站现在用的原版遮罩？（可以撤销）')) return;
+    undo.push(snapshot()); const other = layer === 'G' ? 'R' : 'G'; const keepOther = { layer: other, c: mk() }; keepOther.c.getContext('2d').drawImage(layers[other], 0, 0); undo.push(keepOther);
+    fromMaskImage(await loadImage('mask.jpg')); compose(); redo.length = 0; syncUndo(); markChanged();
+  };
+  addEventListener('keydown', e => {
+    if (e.target.closest && e.target.closest('input')) return;
+    const k = e.key.toLowerCase(), mod = e.metaKey || e.ctrlKey;
+    if (mod && k === 'z') { e.preventDefault(); (e.shiftKey ? $('edRedo') : $('edUndo')).click(); return; }
+    if (mod && k === 's') { e.preventDefault(); $('edSave').click(); return; }
+    if (mod) return;
+    if (k === 'b') setMode('paint'); else if (k === 'e') setMode('erase'); else if (k === 'p') setMode(mode === 'preview' ? 'paint' : 'preview');
+    else if (k === 'h') $('edShow').click();
+    else if (k === '[' || k === ']') { const s = $('edSize'); s.value = +s.value + (k === ']' ? 4 : -4); s.dispatchEvent(new Event('input')); }
+  });
+  addEventListener('beforeunload', e => { if (changed) { e.preventDefault(); e.returnValue = ''; } });
+
+  // ---------- save: the mask goes to the artifact's asset store, its id into db so Claude can find it ----------
+  let assets = null, db = null, downloads = null;
+  const maskBlob = () => new Promise(res => edit.cv.toBlob(res, 'image/png'));
+  $('edSave').onclick = async () => {
+    if (!assets || !db) { status('这里不能保存，请用「下载 PNG」'); return; }
+    $('edSave').disabled = true; status('保存中…');
+    try {
+      const up = await assets.upload(await maskBlob(), { type: 'image/png' });
+      await db.doc('edits/mask').set({ asset: up.id, savedAt: new Date().toISOString() });
+      changed = false; status('已保存 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) + '，告诉 Claude 同步');
+    } catch (err) {
+      status(err && err.code === 'rate_limited' ? '保存太频繁，稍等再试' : '保存失败，可以先下载 PNG');
+    } finally { $('edSave').disabled = false; }
+  };
+  $('edDownload').onclick = async () => {
+    try { await downloads.save({ filename: 'duchesse-moka-mask.png', data: await maskBlob() }); } catch (e) { /* the viewer declined */ }
+  };
+
+  let edit;
+  (async () => {
+    edit = await ready;
+    setMode('paint'); setLayer('G');
+    const use = n => (window.claude && window.claude.use) ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
+    [assets, db, downloads] = await Promise.all([use('assets'), use('db'), use('downloads')]);
+    $('edDownload').hidden = !downloads;
+    let src = 'mask.jpg', note = '已载入网站原版';
+    if (db) {
+      try {
+        const snap = await Promise.race([db.doc('edits/mask').get(), new Promise((_, r) => setTimeout(() => r('timeout'), 10000))]);
+        const v = snap && (snap.data ? snap.data() : snap);
+        if (v && typeof v.asset === 'string' && /^[0-9a-f]{32}$/.test(v.asset)) { src = '/_blob/' + v.asset; note = '已载入上次保存的版本'; }
+      } catch (e) { /* no saved version yet */ }
+    }
+    try { fromMaskImage(await loadImage(src)); } catch (e) { fromMaskImage(await loadImage('mask.jpg')); note = '上次保存的版本打不开，已载入原版'; }
+    compose(); edit.ready(); status(note + (assets ? '' : '（这里不能保存）'));
+  })();
+})();
+</script>

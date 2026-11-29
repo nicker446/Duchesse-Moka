@@ -1,0 +1,819 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body><meta charset="utf-8">
+<title>Duchesse Moka 涂色工具</title>
+<style>
+/* Layout: the relief is the whole page. It runs edge to edge at full width and the visitor scrolls down through it. */
+:root {
+  --wall: #e3e0d8;          /* the plaster ground, matches the relief's own wall */
+  color-scheme: light;
+}
+html, body { background: var(--wall); }
+body { margin: 0; }
+/* phones: when the relief is shorter than the screen, it sits in the middle instead of leaving bare wall below */
+main { min-height: 100svh; display: flex; flex-direction: column; justify-content: center; }
+.relief {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 1086 / 1448;
+  margin: 0;
+  overflow: hidden;
+  touch-action: pan-y;
+  cursor: crosshair;
+  background: var(--wall) url("base.jpg") center / cover no-repeat;
+}
+.relief canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* phones: the tall iPhone composition, fitted to the visible screen */
+@media (max-width: 1px) {
+  main { height: 100vh; height: 100dvh; min-height: 0; align-items: center; overflow: hidden; }
+  .relief { flex: none; aspect-ratio: 1086 / 2353; width: min(100vw, calc(100dvh * 1086 / 2353)); cursor: default; }
+}
+.sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+/* the crest: centred in the arch, 420 x 294 of the 1086 x 1448 relief, top at 153 */
+.crest-wrap {
+  position: absolute;
+  left: 30.663%; top: 10.566%;
+  width: 38.674%; height: 20.304%;
+  pointer-events: none;
+  perspective: 900px;
+}
+.crest-shadow {
+  position: absolute; inset: 0;
+  background: #3a2a14;
+  -webkit-mask: url("logo.png") center / 100% 100% no-repeat;
+          mask: url("logo.png") center / 100% 100% no-repeat;
+  opacity: 0;
+  transform: translate(0, 0);
+  filter: blur(8px);
+  will-change: transform, filter, opacity;
+}
+.crest {
+  position: absolute; inset: 0;
+  transform-origin: 50% 55%;
+  will-change: transform;
+}
+.crest canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+</style>
+
+<main>
+  <h1 class="sr-only">Duchesse Moka</h1>
+  <figure class="relief" id="relief" aria-label="Duchesse Moka 石膏浮雕：拱门里刻着品牌字样，骑士与女神守着一只装满咖啡豆的希腊纹宝匣。鼠标划过处会显出金属光泽，碰到字样时字会变成金色并浮起。">
+    <canvas id="gl"></canvas>
+    <div class="crest-wrap" id="crestWrap" aria-hidden="true">
+      <div class="crest-shadow" id="crestShadow"></div>
+      <div class="crest" id="crest"><canvas id="crestGl"></canvas></div>
+    </div>
+  </figure>
+</main>
+<script>
+  // one switch for both scripts: phones get the tall composition and tap ripples
+  (() => {
+    const mq = { matches: false, addEventListener() {} };
+    window.DM_MOBILE = mq.matches;
+    // reload only when the screen really crosses between phone and desktop layouts, and only once it settles
+    let t = 0;
+    mq.addEventListener('change', () => {
+      clearTimeout(t);
+      t = setTimeout(() => { if (mq.matches !== window.DM_MOBILE) location.reload(); }, 400);
+    });
+  })();
+</script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(() => {
+  const host = document.getElementById('relief');
+  const canvas = document.getElementById('gl');
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const MOBILE = !!window.DM_MOBILE;
+  const ASPECT = MOBILE ? 1086 / 2353 : 1086 / 1448;
+
+  const DEFAULTS = {
+    brush: 0.13, soft: 0.18, decay: 0.55, metallic: 0.53,
+    light: 0.8, spec: 1.0, ambient: 0.1, bump: 1.0,
+  };
+  const params = { ...DEFAULTS };
+
+  // ---------- shaders ----------
+  const vert = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+
+  const noise = `
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float vnoise(vec2 p){
+      vec2 i = floor(p), f = fract(p);
+      vec2 u = f*f*(3.0-2.0*f);
+      return mix(mix(hash(i), hash(i+vec2(1,0)), u.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), u.x), u.y) * 2.0 - 1.0;
+    }
+    float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++){ v += a*vnoise(p); p = p*2.03 + 17.1; a *= 0.5; } return v; }
+  `;
+
+  // Pass 1: the trail the pointer leaves. Red channel = how much bronze shows.
+  const trailFrag = `
+    precision highp float;
+    varying vec2 vUv;
+    uniform sampler2D uPrev;
+    uniform vec2 uCursor, uPrevCursor, uTexel;
+    uniform float uAspect, uBrush, uSoft, uDecay, uSpeed, uHover, uHold, uTime, uDt;
+    ${noise}
+    void main(){
+      vec2 ar = vec2(uAspect, 1.0);
+      float t = uTime;
+      // organic drift so the trail breathes instead of shrinking as a circle
+      vec2 flow = vec2(fbm(vUv*6.0 + vec2(0.0, t*0.15)), fbm(vUv*6.0 + vec2(5.2, -t*0.13)));
+      float dCur = length((vUv - uCursor) * ar);
+      float guard = mix(1.0, smoothstep(uBrush*0.6, uBrush*2.4, dCur), uHover); // near the pointer: hold
+      float erode = (1.0 - uHold) * guard;
+      vec2 j = flow * uTexel * 3.0 * erode;
+      vec2 o = uTexel * (1.5 + 2.5*erode);
+      float prev = (texture2D(uPrev, vUv + j).r * 4.0
+                  + texture2D(uPrev, vUv + j + vec2(o.x, 0.0)).r
+                  + texture2D(uPrev, vUv + j - vec2(o.x, 0.0)).r
+                  + texture2D(uPrev, vUv + j + vec2(0.0, o.y)).r
+                  + texture2D(uPrev, vUv + j - vec2(0.0, o.y)).r) / 8.0;
+      float patchy = 1.0 + 0.7 * fbm(vUv*3.0 + flow*0.5 + t*0.05);
+      float fade = uDecay * 0.6 * uDt * (1.0 + dCur*2.0) * patchy * erode;
+      float trail = max(prev - fade, 0.0);
+      // stamp along the segment travelled since the last frame (no gaps on fast strokes)
+      vec2 p = (vUv + flow * uBrush * 0.25) * ar;
+      vec2 a = uPrevCursor * ar, b = uCursor * ar, ab = b - a;
+      float h = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-5), 0.0, 1.0);
+      float d = length(p - (a + ab*h));
+      float stamp = 1.0 - smoothstep(uBrush - uSoft, uBrush, d);
+      stamp *= uHover * max(smoothstep(0.0, 0.12, uSpeed), uHold);
+      gl_FragColor = vec4(clamp(max(trail, stamp), 0.0, 1.0), 0.0, 0.0, 1.0);
+    }
+  `;
+
+  // Pass 2: plaster, lit as bronze wherever the trail and the mask overlap.
+  const mainFrag = `
+    precision highp float;
+    varying vec2 vUv;
+    uniform sampler2D uBase, uNormal, uMask, uTrail;
+    uniform vec3 uRip[4];        // ripple centre (uv) and start time; z < 0 = unused
+    uniform vec2 uCursor;
+    uniform float uAspect, uIntro, uTime, uMetallic, uLight, uSpec, uAmbient, uBump, uShowNormal;
+    uniform vec3 uPlaster, uBronze;
+    ${noise}
+    void main(){
+      vec2 ar = vec2(uAspect, 1.0);
+      vec3 base = texture2D(uBase, vUv).rgb;
+      // trail softened by a short ramp, mask already anti-aliased: edges hug the carving
+      float trail = smoothstep(0.02, 0.6, texture2D(uTrail, vUv).r);
+      // tap ripples: a ring of metal spreads from the tap, the water behind it settling back to plaster
+      float rip = 0.0, front = 0.0;
+      for (int i = 0; i < 4; i++) {
+        vec3 r = uRip[i];
+        float age = uTime - r.z;
+        if (r.z < 0.0 || age < 0.0 || age > 5.0) continue;
+        float d = length((vUv - r.xy) * vec2(uAspect, 1.0));
+        float R = 0.04 + age * 0.22;                                   // radius grows ~0.22 of the height per second
+        float ring = 1.0 - smoothstep(0.0, 0.075, abs(d - R));
+        float behind = (1.0 - smoothstep(R - 0.015, R + 0.01, d)) * exp(-(R - d) * 3.2);   // the wake lingers, then settles
+        float fade = 1.0 - smoothstep(1.8, 5.0, age);
+        rip = max(rip, max(ring, behind * 0.8) * fade);
+        front = max(front, ring * fade);
+      }
+      vec2 mk = texture2D(uMask, vUv).rg;
+      float maskV = mk.r;
+      float bean = smoothstep(0.25, 0.75, mk.g);              // coffee beans: antique gold leaning to bronze
+      float reveal = max(trail, rip) * maskV;
+
+      vec3 n = texture2D(uNormal, vUv).rgb * 2.0 - 1.0;
+      n = normalize(vec3(n.xy * uBump, n.z));
+
+      vec2 toLight = (uCursor - vUv) * ar;
+      vec3 L = normalize(vec3(toLight, 0.4));                 // lower, raking light: forms change more as it moves
+      vec3 V = vec3(0.0, 0.0, 1.0);
+      vec3 H = normalize(L + V);
+      float atten = 0.35 + 0.65 * (1.0 - smoothstep(0.0, 1.3, length(toLight)));
+      float lamp = 1.0 - smoothstep(0.0, 0.7, length(toLight));   // pool of light around the pointer
+      float ndl = dot(n, L);
+      float wrap = clamp((ndl + 0.6) / 1.6, 0.0, 1.0);        // wrapped diffuse: no hard black terminator
+      float nh = max(dot(n, H), 0.0);
+
+      // 1) gradient map: the plaster's own light and shade, re-cast as bronze.
+      //    deep umber (never black) -> bronze -> pale gold
+      float lum = dot(base, vec3(0.299, 0.587, 0.114));
+      float t = pow(clamp((lum - 0.66) / 0.32, 0.0, 1.0), 1.8);   // plaster mid-tones land on bronze
+      vec3 cDeep = vec3(0.19, 0.145, 0.105) + uAmbient * 0.35;
+      vec3 cMid  = uBronze;
+      vec3 cHigh = vec3(0.87, 0.79, 0.65);
+      // beans: deep roasted bronze -> antique gold -> warm pale gold, more saturated than the figures
+      cDeep = mix(cDeep, vec3(0.21, 0.115, 0.05) + uAmbient * 0.25, bean);
+      cMid  = mix(cMid,  vec3(0.64, 0.41, 0.17), bean);
+      cHigh = mix(cHigh, vec3(0.95, 0.77, 0.45), bean);
+      t = mix(t, pow(clamp((lum - 0.62) / 0.36, 0.0, 1.0), 1.6), bean);   // more of each bean lands on gold
+      vec3 ramp = t < 0.5 ? mix(cDeep, cMid, t / 0.5) : mix(cMid, cHigh, (t - 0.5) / 0.5);
+
+      // 2) what the metal reflects: a softbox above-left catches up-facing curves
+      float facing = dot(n.xy, normalize(vec2(-0.5, 0.85)));
+      float box = smoothstep(0.08, 0.45, facing);
+      float under = smoothstep(0.1, 0.5, -facing);
+
+      // 3) the pointer is a moving lamp: broad warm sheen + a small, restrained glint
+      // when the pointer sits over the middle of the open lid, the lamp is turned down a little
+      vec2 lidD = (uCursor - vec2(0.515, 0.53)) / vec2(0.2, 0.09);
+      float lidDim = 1.0 - 0.4 * (1.0 - smoothstep(0.5, 1.2, length(lidD)));
+      vec3 sheen = mix(cMid, cHigh, 0.65) * pow(nh, 10.0) * uLight * 0.85 * (0.35 + 0.65 * lamp) * lidDim;
+      vec3 glint = vec3(1.0, 0.96, 0.88) * pow(nh, 70.0) * uSpec * 0.8 * lamp * lidDim;
+      // carved edges that face the pointer catch a thin line of light; it slides as the pointer moves
+      vec2 tilt = n.xy / max(length(n.xy), 1e-3);
+      float toward = dot(tilt, normalize(toLight + 1e-4)) * smoothstep(0.12, 0.5, length(n.xy));
+      vec3 catchlight = cHigh * smoothstep(0.35, 0.85, toward) * 0.3 * uLight * lamp * lidDim;
+
+      vec3 metal = ramp * (0.56 + 0.36 * wrap * uLight * atten)
+                 + cHigh * box * 0.1
+                 - ramp * under * 0.2
+                 + sheen + glint + catchlight
+                 + cHigh * front * 0.22 * maskV;                 // the wave front catches a bright edge
+      vec3 matte = base * (0.85 + wrap * uLight * 0.25 * atten);
+      vec3 lit = mix(matte, metal, mix(uMetallic, max(uMetallic, 0.85), bean));
+      lit = (1.0 - exp(-lit * 1.6)) / (1.0 - exp(-1.6));    // highlights roll off instead of clipping
+
+      vec3 col = mix(base, lit, reveal);
+      col = mix(col, texture2D(uNormal, vUv).rgb, uShowNormal);
+
+      // entrance: plaster dust settles into the carving, top to bottom
+      float cloud = fbm(vUv * 3.5 + vec2(uTime*0.02, 0.0)) * 0.5 + 0.5;
+      float sweep = (1.0 - vUv.y) * 0.6 + cloud * 0.4;
+      float shown = smoothstep(sweep - 0.12, sweep + 0.12, uIntro);
+      gl_FragColor = vec4(mix(uPlaster, col, shown), 1.0);
+    }
+  `;
+
+  // ---------- setup ----------
+  if (!window.THREE) return; // static background image stays as the fallback
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
+  } catch (e) { return; }
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  const camera = new THREE.Camera();
+  const quad = new THREE.PlaneGeometry(2, 2);
+
+  const loader = new THREE.TextureLoader();
+  const tex = (url, srgb) => { const t = loader.load(url, () => { loaded++; }); t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; if (srgb) t.encoding = THREE.LinearEncoding; return t; };
+  let loaded = 0;
+  const SFX = MOBILE ? '_m' : '';
+  const tBase = tex('base' + SFX + '.jpg'), tNormal = tex('normal' + SFX + '.jpg'), tMask = (() => { const cv = document.createElement('canvas'); cv.width = 1086; cv.height = 1448; const t = new THREE.CanvasTexture(cv); t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; window.DM_EDIT = { cv, ctx: cv.getContext('2d'), touch: () => { t.needsUpdate = true; window.DM_DIRTY && window.DM_DIRTY(); }, ready: () => { loaded++; } }; return t; })();
+  if (MOBILE) host.style.backgroundImage = 'url("base_m.jpg")';
+
+  const TW = 540, TH = Math.round(540 / ASPECT);
+  const rtOpts = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false };
+  let rtA = new THREE.WebGLRenderTarget(TW, TH, rtOpts);
+  let rtB = new THREE.WebGLRenderTarget(TW, TH, rtOpts);
+
+  const trailMat = new THREE.ShaderMaterial({
+    vertexShader: vert, fragmentShader: trailFrag,
+    uniforms: {
+      uPrev: { value: rtB.texture }, uCursor: { value: new THREE.Vector2(-1, -1) }, uPrevCursor: { value: new THREE.Vector2(-1, -1) },
+      uTexel: { value: new THREE.Vector2(1 / TW, 1 / TH) }, uAspect: { value: ASPECT },
+      uBrush: { value: params.brush }, uSoft: { value: params.soft }, uDecay: { value: params.decay },
+      uSpeed: { value: 0 }, uHover: { value: 0 }, uHold: { value: 0 }, uTime: { value: 0 }, uDt: { value: 0.016 },
+    },
+  });
+  const mainMat = new THREE.ShaderMaterial({
+    vertexShader: vert, fragmentShader: mainFrag,
+    uniforms: {
+      uBase: { value: tBase }, uNormal: { value: tNormal }, uMask: { value: tMask }, uTrail: { value: rtB.texture },
+      uCursor: { value: new THREE.Vector2(-1, -1) }, uAspect: { value: ASPECT }, uIntro: { value: reduceMotion ? 2 : -0.2 },
+      uTime: { value: 0 }, uMetallic: { value: params.metallic }, uLight: { value: params.light }, uSpec: { value: params.spec },
+      uAmbient: { value: params.ambient }, uBump: { value: params.bump }, uShowNormal: { value: 0 },
+      uRip: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0, 0, -1)) },
+      uPlaster: { value: new THREE.Color('#e3e0d8') }, uBronze: { value: new THREE.Color('#8f6d4a') },
+    },
+  });
+  const trailScene = new THREE.Scene(); trailScene.add(new THREE.Mesh(quad, trailMat));
+  const mainScene = new THREE.Scene(); mainScene.add(new THREE.Mesh(quad, mainMat));
+
+  // ---------- pointer ----------
+  const target = new THREE.Vector2(-1, -1), cur = new THREE.Vector2(-1, -1), prev = new THREE.Vector2(-1, -1);
+  let hovering = false, holding = false, speed = 0, targetSpeed = 0, lastRaw = null, lastT = 0, lastActivity = -99;
+  function toUv(x, y) {
+    const r = host.getBoundingClientRect();
+    return [(x - r.left) / r.width, 1 - (y - r.top) / r.height];
+  }
+  function move(x, y) {
+    const [u, v] = toUv(x, y), now = performance.now();
+    if (lastRaw && now - lastT < 100 && now > lastT) {
+      targetSpeed = Math.min(Math.hypot(u - lastRaw[0], v - lastRaw[1]) / ((now - lastT) / 1000), 3);
+    }
+    lastRaw = [u, v]; lastT = now;
+    if (!hovering) { cur.set(u, v); prev.set(u, v); }
+    target.set(u, v);
+  }
+  if (!MOBILE) {
+    host.addEventListener('pointerenter', e => { if (window.DM_PAINTING) return; move(e.clientX, e.clientY); hovering = true; });
+    host.addEventListener('pointermove', e => { if (window.DM_PAINTING) { hovering = false; return; } move(e.clientX, e.clientY); hovering = true; });
+    host.addEventListener('pointerleave', () => { hovering = false; holding = false; });
+    host.addEventListener('pointerdown', e => { if (window.DM_PAINTING) return; holding = true; move(e.clientX, e.clientY); hovering = true; });
+    addEventListener('pointerup', e => { holding = false; if (e.pointerType !== 'mouse') hovering = false; });
+    host.addEventListener('pointercancel', () => { holding = false; hovering = false; });
+  }
+
+  // ---------- phones: the relief stays still plaster; only the crest answers a tap ----------
+  window.DM_TAP = null;            // the crest script reads the last tap
+  if (MOBILE) {
+    host.addEventListener('pointerdown', e => {
+      window.DM_TAP = { x: e.clientX, y: e.clientY, at: performance.now() };
+    });
+  }
+
+  // ---------- loop ----------
+  let visible = true, introStart = -1, clockT = 0, last = performance.now(), dirty = true, wasIdle = false;
+  window.DM_DIRTY = () => { dirty = true; };
+  new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(host);
+  function resize() {
+    const r = host.getBoundingClientRect();
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2, 1800 / Math.max(r.width, 1)));
+    dirty = true;
+    renderer.setSize(r.width, r.height, false);
+  }
+  addEventListener('resize', resize); resize();
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min((now - last) / 1000, 0.1); last = now; clockT += dt;
+    if (!visible) return;
+    if (loaded < 3) return;
+    if (introStart < 0) introStart = clockT;
+    let introRunning = false;
+    if (!reduceMotion) {
+      const p = Math.min((clockT - introStart) / 3.2, 1);
+      mainMat.uniforms.uIntro.value = -0.2 + (1 - Math.pow(1 - p, 3)) * 1.5;
+      introRunning = p < 1;
+    }
+    prev.copy(cur);
+    cur.lerp(target, 1 - Math.exp(-18 * dt));
+    speed += (targetSpeed - speed) * (1 - Math.exp(-12 * dt));
+    targetSpeed *= Math.exp(-8 * dt);
+    if (hovering && (speed > 0.01 || holding)) lastActivity = clockT;
+
+    const idle = !hovering && clockT - lastActivity > 6 / Math.max(params.decay, 0.05);
+    if (!idle) {
+      const u = trailMat.uniforms;
+      u.uPrev.value = rtB.texture; u.uCursor.value.copy(cur); u.uPrevCursor.value.copy(prev);
+      u.uSpeed.value = speed; u.uHover.value = hovering ? 1 : 0; u.uHold.value = holding ? 1 : 0;
+      u.uTime.value = clockT; u.uDt.value = dt;
+      renderer.setRenderTarget(rtA); renderer.render(trailScene, camera);
+      [rtA, rtB] = [rtB, rtA];
+    }
+    // nothing moves once the sheen has faded: keep the last frame and leave the GPU alone
+    const settled = idle && !introRunning && !dirty;
+    if (settled && wasIdle) return;
+    wasIdle = idle && !introRunning; dirty = false;
+    renderer.setRenderTarget(null);
+    mainMat.uniforms.uTrail.value = rtB.texture;
+    mainMat.uniforms.uCursor.value.copy(cur);
+    mainMat.uniforms.uTime.value = clockT;
+    renderer.render(mainScene, camera);
+  }
+  requestAnimationFrame(frame);
+
+  // ---------- tuned values ----------
+  (() => {
+    trailMat.uniforms.uBrush.value = params.brush; trailMat.uniforms.uSoft.value = Math.min(params.soft, params.brush);
+    trailMat.uniforms.uDecay.value = params.decay;
+    mainMat.uniforms.uMetallic.value = MOBILE ? 0.7 : params.metallic; mainMat.uniforms.uLight.value = params.light;   // small screens need a clearer sheen
+    mainMat.uniforms.uSpec.value = params.spec; mainMat.uniforms.uAmbient.value = params.ambient; mainMat.uniforms.uBump.value = params.bump;
+  })();
+})();
+</script>
+<script>
+// ---------- the Duchesse Moka crest: plaster at rest, matte gold as the pointer nears, lifts and tilts under it ----------
+(() => {
+  if (!window.THREE) return;
+  const host = document.getElementById('relief');
+  const wrap = document.getElementById('crestWrap');
+  const crest = document.getElementById('crest');
+  const shadow = document.getElementById('crestShadow');
+  const canvas = document.getElementById('crestGl');
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const ASPECT = 1024 / 716;
+
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, premultipliedAlpha: true });
+  } catch (e) { return; }
+  renderer.setClearColor(0x000000, 0);
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+
+  const loader = new THREE.TextureLoader();
+  let loaded = 0;
+  const tex = url => { const t = loader.load(url, () => { loaded++; }); t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; };
+  const tLogo = tex('logo.png'), tNormal = tex('logo_normal.jpg');
+
+  const frag = `
+    precision highp float;
+    varying vec2 vUv;
+    uniform sampler2D uLogo, uNormal;
+    uniform vec2 uLight, uTilt, uRes;
+    uniform float uGold, uLift, uAspect, uTime, uRest, uTone, uGrain, uSatin, uSparkle;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main(){
+      vec4 c = texture2D(uLogo, vUv);
+      float a = smoothstep(0.35, 0.65, c.a);
+      if (a < 0.004) { gl_FragColor = vec4(0.0); return; }
+      vec3 n = texture2D(uNormal, vUv).rgb * 2.0 - 1.0;
+      n.xy += uTilt * 0.45;                       // the crest is turned in 3D, so its faces meet the light differently
+      n = normalize(n);
+
+      vec2 toL = (uLight - vUv) * vec2(uAspect, 1.0);
+      vec3 L = normalize(vec3(toL, 0.5));
+      vec3 V = vec3(0.0, 0.0, 1.0);
+      vec3 H = normalize(L + V);
+      float nl = dot(n, L);
+      float wrapd = clamp((nl + 0.5) / 1.5, 0.0, 1.0);
+      float nh = max(dot(n, H), 0.0);
+      float near = 1.0 - smoothstep(0.0, 1.6, length(toL));
+
+      // at rest: the same plaster as the wall
+      float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+      vec3 plaster = 1.0 - (1.0 - c.rgb) * uRest;         // same light as the relief around it
+
+      // matte gold: shade from the carving, broad satin sheen, fine grain, a few tiny sparkles
+      float t = pow(clamp((lum - 0.6) / 0.38, 0.0, 1.0), 1.9);    // carving mid-tones land on antique gold
+      vec3 gDeep = vec3(0.24, 0.145, 0.055), gMid = vec3(0.64, 0.46, 0.2), gHigh = vec3(0.95, 0.82, 0.54);
+      vec3 ramp = t < 0.5 ? mix(gDeep, gMid, t / 0.5) : mix(gMid, gHigh, (t - 0.5) / 0.5);
+      vec2 px = floor(vUv * uRes);
+      float grain = hash(px);
+      float grain2 = hash(px * 0.5 + 7.3);
+      vec3 body = ramp * (0.48 + 0.5 * wrapd) * (1.0 - uGrain * 0.5 + uGrain * grain) * uTone;   // fine sand-blasted grain
+      float satin = pow(nh, 9.0) * (0.7 + 0.6 * grain2) * (0.4 + 0.6 * near);
+      float sparkle = step(0.992, grain) * pow(nh, 3.0) * uSparkle * near;
+      float rim = pow(1.0 - n.z, 2.0) * 0.35;
+      vec3 gold = body + mix(gMid, gHigh, 0.6) * (satin * (uSatin + 0.2 * uLift) + rim * 0.45) * uTone + vec3(1.0, 0.94, 0.78) * sparkle;
+      gold = (1.0 - exp(-gold * 1.5)) / (1.0 - exp(-1.5));
+
+      vec3 col = mix(plaster, gold, uGold);
+      gl_FragColor = vec4(col * a, a);            // premultiplied for the transparent canvas
+    }
+  `;
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    fragmentShader: frag,
+    transparent: true, blending: THREE.NoBlending, depthTest: false,
+    uniforms: {
+      uLogo: { value: tLogo }, uNormal: { value: tNormal },
+      uLight: { value: new THREE.Vector2(0.2, 1.4) }, uTilt: { value: new THREE.Vector2() },
+      uRes: { value: new THREE.Vector2(512, 358) }, uGold: { value: 0 }, uLift: { value: 0 },
+      uAspect: { value: ASPECT }, uTime: { value: 0 },
+      uRest: { value: 0.76 }, uTone: { value: 1 }, uGrain: { value: 0.2 }, uSatin: { value: 0.38 }, uSparkle: { value: 0.55 },
+    },
+  });
+  const scene = new THREE.Scene(); scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
+  const camera = new THREE.Camera();
+
+  function resize() {
+    const r = wrap.getBoundingClientRect();
+    renderer.setSize(r.width, r.height, false);
+    mat.uniforms.uRes.value.set(r.width * renderer.getPixelRatio(), r.height * renderer.getPixelRatio());
+  }
+  addEventListener('resize', resize); resize();
+
+  // hit-test against the letters' own alpha (slightly thickened), not the whole box
+  const HW = 160, HH = 112; let hit = null;
+  const hitImg = new Image();
+  hitImg.onload = () => {
+    const c2 = document.createElement('canvas'); c2.width = HW; c2.height = HH;
+    const g = c2.getContext('2d'); g.drawImage(hitImg, 0, 0, HW, HH);
+    const d = g.getImageData(0, 0, HW, HH).data, raw = new Uint8Array(HW * HH);
+    for (let i = 0; i < HW * HH; i++) raw[i] = d[i * 4 + 3] > 140 ? 1 : 0;
+    hit = new Uint8Array(HW * HH);
+    for (let y = 0; y < HH; y++) for (let x = 0; x < HW; x++) {
+      let on = 0;
+      for (let dy = -2; dy <= 2 && !on; dy++) for (let dx = -2; dx <= 2 && !on; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (xx >= 0 && yy >= 0 && xx < HW && yy < HH && raw[yy * HW + xx]) on = 1;
+      }
+      hit[y * HW + x] = on;
+    }
+  };
+  hitImg.src = 'logo.png';
+  const onLetters = (u, v) => {
+    if (!hit || u < 0 || v < 0 || u >= 1 || v >= 1) return false;
+    return hit[Math.floor(v * HH) * HW + Math.floor(u * HW)] === 1;
+  };
+
+  // pointer, in the crest's own (unrotated) box: x 0..1 left to right, y 0..1 top to bottom
+  let inHost = false, px = 0.5, py = 0.5, nearT = 0, hoverT = 0;
+  function track(e) {
+    const r = wrap.getBoundingClientRect(), hr = host.getBoundingClientRect();
+    px = (e.clientX - r.left) / r.width; py = (e.clientY - r.top) / r.height;
+    const dx = Math.max(r.left - e.clientX, 0, e.clientX - r.right);
+    const dy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom);
+    const d = Math.hypot(dx, dy) / hr.width;              // distance to the crest box, in relief widths
+    nearT = 1 - Math.min(Math.max((d - 0.02) / 0.2, 0), 1);
+    // touching a letter starts it; once lifted it stays up while the pointer is over the crest's box
+    const inBox = px > -0.02 && px < 1.02 && py > -0.02 && py < 1.02;
+    hoverT = onLetters(px, py) || (hoverT && inBox) ? 1 : 0;
+    inHost = true;
+  }
+  const MOBILE = !!window.DM_MOBILE;
+  if (!MOBILE) {
+    host.addEventListener('pointermove', e => { if (window.DM_PAINTING) { inHost = false; nearT = 0; hoverT = 0; return; } track(e); });
+    host.addEventListener('pointerenter', e => { if (!window.DM_PAINTING) track(e); });
+    host.addEventListener('pointerdown', e => { if (!window.DM_PAINTING) track(e); });
+    host.addEventListener('pointerleave', () => { inHost = false; nearT = 0; hoverT = 0; });
+    addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') { inHost = false; nearT = 0; hoverT = 0; } });
+  }
+
+  // ---------- crest parameters and their panel ----------
+  const CP_DEFAULTS = { size: 0.89, rest: 0.92, tone: 1.07, grain: 0.09, satin: 0.48, sparkle: 0.45,
+                        lift: 0.7, grow: 0.08, tilt: 1, shBlur: 6.5, shDist: 1, shAlpha: 0 };
+  const CP = { ...CP_DEFAULTS };
+  // crest box in % of the relief: desktop 420 px wide at y 300 of 1086 x 1448; phone 640 px wide at y 700 of 1086 x 2353
+  const BOX = window.DM_MOBILE ? { cx: 50, cy: 29.749, w: 58.932, h: 19.040 } : { cx: 50, cy: 17.265, w: 38.674, h: 20.304 };
+  function applyCP() {
+    const w = BOX.w * CP.size, h = BOX.h * CP.size;
+    wrap.style.width = w + '%'; wrap.style.height = h + '%';
+    wrap.style.left = (BOX.cx - w / 2) + '%'; wrap.style.top = (BOX.cy - h / 2) + '%';
+    const u = mat.uniforms;
+    u.uRest.value = CP.rest; u.uTone.value = CP.tone; u.uGrain.value = CP.grain; u.uSatin.value = CP.satin; u.uSparkle.value = CP.sparkle;
+    resize();
+  }
+  applyCP();
+
+  // eased state
+  let gold = 0, lift = 0, tx = 0, ty = 0, lx = 0.2, ly = -0.4, last = performance.now(), visible = true;
+  new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(host);
+  const ease = (v, target, rate, dt) => v + (target - v) * (1 - Math.exp(-rate * dt));
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min((now - last) / 1000, 0.1); last = now;
+    if (!visible || loaded < 2) return;
+    if (MOBILE) {
+      const t = window.DM_TAP;
+      hoverT = 0;
+      if (t) {
+        const r = wrap.getBoundingClientRect();
+        const u = (t.x - r.left) / r.width, v = (t.y - r.top) / r.height;
+        if (onLetters(u, v) && now - t.at < 2600) { hoverT = 1; px = u; py = v; inHost = true; }
+      }
+      if (!hoverT) inHost = false;
+    }
+    gold = ease(gold, hoverT, 6, dt);
+    lift = ease(lift, reduceMotion ? 0 : hoverT, 7, dt);
+    const ax = Math.max(-0.6, Math.min(0.6, px - 0.5)), ay = Math.max(-0.6, Math.min(0.6, py - 0.5));
+    tx = ease(tx, hoverT ? ax : 0, 9, dt);
+    ty = ease(ty, hoverT ? ay : 0, 9, dt);
+    lx = ease(lx, inHost ? px : 0.2, 12, dt);
+    ly = ease(ly, inHost ? py : -0.4, 12, dt);
+
+    // float, grow and turn toward the pointer
+    const tl = lift;
+    const rotY = tx * 24 * CP.tilt * tl, rotX = -ty * 18 * CP.tilt * tl;
+    crest.style.transform = `translateY(${(-CP.lift * lift).toFixed(2)}%) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale(${(1 + CP.grow * lift).toFixed(4)})`;
+    // the shadow drops further, softens and swings opposite the tilt as the crest rises
+    const sx = -tx * CP.shDist * lift, sy = (CP.shDist - ty * CP.shDist * 0.4) * lift;
+    shadow.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) scale(${(1 + 0.02 * lift).toFixed(4)})`;
+    shadow.style.filter = `blur(${(CP.shBlur * (0.55 + 0.45 * lift)).toFixed(1)}px)`;
+    shadow.style.opacity = (CP.shAlpha * lift).toFixed(3);
+
+    const u = mat.uniforms;
+    u.uGold.value = gold; u.uLift.value = lift;
+    u.uTilt.value.set(tx * lift, -ty * lift);
+    u.uLight.value.set(lx, 1 - ly);
+    u.uTime.value = now / 1000;
+    renderer.render(scene, camera);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+
+<!-- ===== mask painter (added by tools/make_editor.py) ===== -->
+<style>
+.ed-overlay { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; opacity: .55; cursor: none; touch-action: none; }
+.ed-overlay[hidden] { display: none; }
+.ed-ring { position: fixed; z-index: 30; pointer-events: none; border-radius: 50%; border: 1.5px solid rgba(40,30,20,.85); box-shadow: 0 0 0 1px rgba(255,255,255,.8); transform: translate(-50%,-50%); display: none; }
+.ed-panel {
+  position: fixed; z-index: 40; left: 50%; bottom: 18px; transform: translateX(-50%);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; max-width: calc(100vw - 32px);
+  padding: 10px 14px; border-radius: 14px; background: rgba(28,24,20,.86); color: #f2ece2;
+  font: 13px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 8px 30px rgba(0,0,0,.25);
+}
+.ed-group { display: flex; align-items: center; gap: 4px; }
+.ed-label { color: #b9ad9b; margin-right: 2px; }
+.ed-panel button {
+  font: inherit; color: inherit; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14);
+  border-radius: 8px; padding: 6px 10px; cursor: pointer;
+}
+.ed-panel button:hover { background: rgba(255,255,255,.16); }
+.ed-panel button[aria-pressed="true"] { background: #c9a25a; border-color: #c9a25a; color: #1c1712; }
+.ed-panel button:disabled { opacity: .35; cursor: default; }
+.ed-panel input[type=range] { width: 92px; accent-color: #c9a25a; }
+.ed-val { min-width: 30px; color: #d8cdbb; font-variant-numeric: tabular-nums; }
+.ed-sep { width: 1px; align-self: stretch; background: rgba(255,255,255,.14); }
+.ed-status { color: #b9ad9b; min-width: 120px; }
+.ed-primary { background: #c9a25a !important; border-color: #c9a25a !important; color: #1c1712 !important; font-weight: 600; }
+.ed-help { position: fixed; z-index: 40; right: 16px; top: 14px; padding: 8px 12px; border-radius: 10px; background: rgba(28,24,20,.78); color: #e9e1d4; font: 12px/1.6 -apple-system, "PingFang SC", sans-serif; }
+</style>
+<div class="ed-ring" id="edRing"></div>
+<div class="ed-help">B 涂色 · E 擦除 · P 预览 · [ ] 笔刷大小 · H 隐藏遮罩 · ⌘Z 撤销 · ⇧⌘Z 重做</div>
+<div class="ed-panel" id="edPanel" role="toolbar" aria-label="涂色工具">
+  <div class="ed-group"><span class="ed-label">涂哪层</span>
+    <button id="edLayerG" aria-pressed="true" title="鼠标划过时变成金色古铜的区域">咖啡豆金色</button>
+    <button id="edLayerR" aria-pressed="false" title="鼠标划过时会出现金属光泽的区域">浮雕光泽区域</button>
+  </div>
+  <div class="ed-sep"></div>
+  <div class="ed-group">
+    <button id="edPaint" aria-pressed="true">涂色</button>
+    <button id="edErase" aria-pressed="false">擦除</button>
+    <button id="edPreview" aria-pressed="false">预览效果</button>
+  </div>
+  <div class="ed-sep"></div>
+  <div class="ed-group"><span class="ed-label">大小</span><input id="edSize" type="range" min="3" max="160" value="28"><span class="ed-val" id="edSizeV"></span></div>
+  <div class="ed-group"><span class="ed-label">柔边</span><input id="edSoft" type="range" min="0" max="100" value="40"><span class="ed-val" id="edSoftV"></span></div>
+  <div class="ed-group"><span class="ed-label">力度</span><input id="edFlow" type="range" min="5" max="100" value="100"><span class="ed-val" id="edFlowV"></span></div>
+  <div class="ed-group"><span class="ed-label">放大</span><input id="edZoom" type="range" min="100" max="300" step="10" value="100"><span class="ed-val" id="edZoomV"></span></div>
+  <div class="ed-sep"></div>
+  <div class="ed-group">
+    <button id="edUndo" disabled>撤销</button><button id="edRedo" disabled>重做</button>
+    <button id="edShow" aria-pressed="true">显示遮罩</button>
+    <button id="edReset">恢复网站原版</button>
+  </div>
+  <div class="ed-sep"></div>
+  <div class="ed-group">
+    <button id="edSave" class="ed-primary">保存</button>
+    <button id="edDownload" hidden>下载 PNG</button>
+    <span class="ed-status" id="edStatus" role="status">载入中…</span>
+  </div>
+</div>
+<script>
+(() => {
+  const W = 1086, H = 1448, MAX_UNDO = 15;
+  const $ = id => document.getElementById(id);
+  const host = $('relief'), main = document.querySelector('main');
+  const status = t => { $('edStatus').textContent = t; };
+  const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
+  // two layers kept as white-with-alpha: alpha = how strongly that pixel belongs to the layer
+  const layers = { R: mk(), G: mk() };
+  const lctx = { R: layers.R.getContext('2d', { willReadFrequently: true }), G: layers.G.getContext('2d', { willReadFrequently: true }) };
+  const overlay = mk(); overlay.className = 'ed-overlay'; host.appendChild(overlay);
+  const octx = overlay.getContext('2d');
+  const TINT = { G: 'rgb(214,150,40)', R: 'rgb(40,120,200)' };
+  let layer = 'G', mode = 'paint', showMask = true, changed = false;
+  const undo = [], redo = [];
+
+  // ---------- the WebGL page hands us its mask canvas once it is up ----------
+  const ready = new Promise(res => { const t = setInterval(() => { if (window.DM_EDIT) { clearInterval(t); res(window.DM_EDIT); } }, 50); });
+
+  function loadImage(src) {
+    return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
+  }
+  function fromMaskImage(im) {
+    const c = mk(), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, W, H);
+    const src = x.getImageData(0, 0, W, H).data;
+    for (const k of ['R', 'G']) {
+      const img = lctx[k].createImageData(W, H), d = img.data, ch = k === 'R' ? 0 : 1;
+      for (let i = 0; i < d.length; i += 4) { d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = src[i + ch]; }
+      lctx[k].putImageData(img, 0, 0);
+    }
+  }
+  // write a rect of both layers into the mask the shader reads (R = relief, G = beans)
+  function compose(x0 = 0, y0 = 0, w = W, h = H) {
+    x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0));
+    w = Math.min(W - x0, Math.ceil(w)); h = Math.min(H - y0, Math.ceil(h)); if (w <= 0 || h <= 0) return;
+    const r = lctx.R.getImageData(x0, y0, w, h).data, g = lctx.G.getImageData(x0, y0, w, h).data;
+    const m = edit.ctx.createImageData(w, h), d = m.data;
+    for (let i = 0; i < d.length; i += 4) { d[i] = r[i + 3]; d[i + 1] = g[i + 3]; d[i + 2] = 0; d[i + 3] = 255; }
+    edit.ctx.putImageData(m, x0, y0); edit.touch();
+    drawOverlay(x0, y0, w, h);
+  }
+  function drawOverlay(x0 = 0, y0 = 0, w = W, h = H) {
+    octx.save(); octx.clearRect(x0, y0, w, h);
+    octx.beginPath(); octx.rect(x0, y0, w, h); octx.clip();
+    octx.drawImage(layers[layer], 0, 0);
+    octx.globalCompositeOperation = 'source-in'; octx.fillStyle = TINT[layer]; octx.fillRect(x0, y0, w, h);
+    octx.restore();
+  }
+
+  // ---------- brush ----------
+  const size = () => +$('edSize').value, soft = () => +$('edSoft').value / 100, flow = () => +$('edFlow').value / 100;
+  function dab(x, y) {
+    const c = lctx[layer], r = size();
+    const g = c.createRadialGradient(x, y, 0, x, y, r);
+    const a = flow();
+    g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(Math.max(0, 1 - soft()) * 0.999, `rgba(255,255,255,${a})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.globalCompositeOperation = mode === 'erase' ? 'destination-out' : 'source-over';
+    c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    c.globalCompositeOperation = 'source-over';
+  }
+  function toMask(e) { const b = overlay.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * H]; }
+  let drawing = false, last = null;
+  function stroke(e) {
+    const [x, y] = toMask(e), r = size();
+    if (!last) { dab(x, y); compose(x - r, y - r, 2 * r, 2 * r); last = [x, y]; return; }
+    const [lx, ly] = last, dist = Math.hypot(x - lx, y - ly), step = Math.max(1, r * 0.25), n = Math.ceil(dist / step);
+    // with a light flow, overlapping dabs build up like an airbrush; spacing keeps the build-up even
+    for (let i = 1; i <= n; i++) dab(lx + (x - lx) * i / n, ly + (y - ly) * i / n);
+    compose(Math.min(x, lx) - r, Math.min(y, ly) - r, Math.abs(x - lx) + 2 * r, Math.abs(y - ly) + 2 * r);
+    last = [x, y];
+  }
+  function snapshot() { const c = mk(); c.getContext('2d').drawImage(layers[layer], 0, 0); return { layer, c }; }
+  function restore(s) {
+    const cur = { layer: s.layer, c: mk() }; cur.c.getContext('2d').drawImage(layers[s.layer], 0, 0);
+    lctx[s.layer].clearRect(0, 0, W, H); lctx[s.layer].drawImage(s.c, 0, 0);
+    compose(); return cur;
+  }
+  function syncUndo() { $('edUndo').disabled = !undo.length; $('edRedo').disabled = !redo.length; }
+  overlay.addEventListener('pointerdown', e => {
+    if (mode === 'preview') return;
+    overlay.setPointerCapture(e.pointerId); drawing = true; last = null;
+    undo.push(snapshot()); if (undo.length > MAX_UNDO) undo.shift(); redo.length = 0; syncUndo();
+    stroke(e); markChanged();
+  });
+  overlay.addEventListener('pointermove', e => { ring(e); if (drawing) stroke(e); });
+  const end = () => { drawing = false; last = null; };
+  overlay.addEventListener('pointerup', end); overlay.addEventListener('pointercancel', end);
+  overlay.addEventListener('pointerleave', () => { $('edRing').style.display = 'none'; });
+  function ring(e) {
+    const el = $('edRing'), b = overlay.getBoundingClientRect(), d = size() * 2 * b.width / W;
+    el.style.display = 'block'; el.style.width = el.style.height = d + 'px'; el.style.left = e.clientX + 'px'; el.style.top = e.clientY + 'px';
+  }
+  function markChanged() { changed = true; status('有未保存的修改'); }
+
+  // ---------- controls ----------
+  function setMode(m) {
+    mode = m;
+    for (const [id, v] of [['edPaint', 'paint'], ['edErase', 'erase'], ['edPreview', 'preview']]) $(id).setAttribute('aria-pressed', String(m === v));
+    window.DM_PAINTING = m !== 'preview';
+    overlay.style.pointerEvents = m === 'preview' ? 'none' : 'auto';
+    overlay.hidden = m === 'preview' || !showMask;
+    if (m !== 'preview') overlay.hidden = false, overlay.style.opacity = showMask ? '.55' : '0';
+    if (m === 'preview') $('edRing').style.display = 'none';
+  }
+  function setLayer(k) { layer = k; $('edLayerG').setAttribute('aria-pressed', String(k === 'G')); $('edLayerR').setAttribute('aria-pressed', String(k === 'R')); drawOverlay(); }
+  $('edPaint').onclick = () => setMode('paint'); $('edErase').onclick = () => setMode('erase'); $('edPreview').onclick = () => setMode('preview');
+  $('edLayerG').onclick = () => setLayer('G'); $('edLayerR').onclick = () => setLayer('R');
+  $('edShow').onclick = () => { showMask = !showMask; $('edShow').setAttribute('aria-pressed', String(showMask)); setMode(mode); };
+  $('edUndo').onclick = () => { const s = undo.pop(); if (s) { redo.push(restore(s)); syncUndo(); markChanged(); } };
+  $('edRedo').onclick = () => { const s = redo.pop(); if (s) { undo.push(restore(s)); syncUndo(); markChanged(); } };
+  const label = (id, f) => { const u = () => { $(id + 'V').textContent = f(+$(id).value); }; $(id).addEventListener('input', u); u(); };
+  label('edSize', v => v); label('edSoft', v => v + '%'); label('edFlow', v => v + '%'); label('edZoom', v => v + '%');
+  $('edZoom').addEventListener('input', () => {
+    const z = +$('edZoom').value / 100; host.style.width = (z * 100) + '%'; host.style.maxWidth = 'none';
+    main.style.overflowX = z > 1 ? 'auto' : ''; dispatchEvent(new Event('resize'));
+  });
+  $('edReset').onclick = async () => {
+    if (!confirm('把两层都恢复成网站现在用的原版遮罩？（可以撤销）')) return;
+    undo.push(snapshot()); const other = layer === 'G' ? 'R' : 'G'; const keepOther = { layer: other, c: mk() }; keepOther.c.getContext('2d').drawImage(layers[other], 0, 0); undo.push(keepOther);
+    fromMaskImage(await loadImage('mask.jpg')); compose(); redo.length = 0; syncUndo(); markChanged();
+  };
+  addEventListener('keydown', e => {
+    if (e.target.closest && e.target.closest('input')) return;
+    const k = e.key.toLowerCase(), mod = e.metaKey || e.ctrlKey;
+    if (mod && k === 'z') { e.preventDefault(); (e.shiftKey ? $('edRedo') : $('edUndo')).click(); return; }
+    if (mod && k === 's') { e.preventDefault(); $('edSave').click(); return; }
+    if (mod) return;
+    if (k === 'b') setMode('paint'); else if (k === 'e') setMode('erase'); else if (k === 'p') setMode(mode === 'preview' ? 'paint' : 'preview');
+    else if (k === 'h') $('edShow').click();
+    else if (k === '[' || k === ']') { const s = $('edSize'); s.value = +s.value + (k === ']' ? 4 : -4); s.dispatchEvent(new Event('input')); }
+  });
+  addEventListener('beforeunload', e => { if (changed) { e.preventDefault(); e.returnValue = ''; } });
+
+  // ---------- save: the mask goes to the artifact's asset store, its id into db so Claude can find it ----------
+  let assets = null, db = null, downloads = null;
+  const maskBlob = () => new Promise(res => edit.cv.toBlob(res, 'image/png'));
+  $('edSave').onclick = async () => {
+    if (!assets || !db) { status('这里不能保存，请用「下载 PNG」'); return; }
+    $('edSave').disabled = true; status('保存中…');
+    try {
+      const up = await assets.upload(await maskBlob(), { type: 'image/png' });
+      await db.doc('edits/mask').set({ asset: up.id, savedAt: new Date().toISOString() });
+      changed = false; status('已保存 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) + '，告诉 Claude 同步');
+    } catch (err) {
+      status(err && err.code === 'rate_limited' ? '保存太频繁，稍等再试' : '保存失败，可以先下载 PNG');
+    } finally { $('edSave').disabled = false; }
+  };
+  $('edDownload').onclick = async () => {
+    try { await downloads.save({ filename: 'duchesse-moka-mask.png', data: await maskBlob() }); } catch (e) { /* the viewer declined */ }
+  };
+
+  let edit;
+  (async () => {
+    edit = await ready;
+    setMode('paint'); setLayer('G');
+    const use = n => (window.claude && window.claude.use) ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
+    [assets, db, downloads] = await Promise.all([use('assets'), use('db'), use('downloads')]);
+    $('edDownload').hidden = !downloads;
+    let src = 'mask.jpg', note = '已载入网站原版';
+    if (db) {
+      try {
+        const snap = await Promise.race([db.doc('edits/mask').get(), new Promise((_, r) => setTimeout(() => r('timeout'), 10000))]);
+        const v = snap && (snap.data ? snap.data() : snap);
+        if (v && typeof v.asset === 'string' && /^[0-9a-f]{32}$/.test(v.asset)) { src = '/_blob/' + v.asset; note = '已载入上次保存的版本'; }
+      } catch (e) { /* no saved version yet */ }
+    }
+    try { fromMaskImage(await loadImage(src)); } catch (e) { fromMaskImage(await loadImage('mask.jpg')); note = '上次保存的版本打不开，已载入原版'; }
+    compose(); edit.ready(); status(note + (assets ? '' : '（这里不能保存）'));
+  })();
+})();
+</script>
+</body></html>
