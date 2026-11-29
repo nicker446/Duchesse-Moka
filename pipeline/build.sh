@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Rebuild every texture of the site from a cutout (RGBA, transparent background) and the plate.
+# Usage: pipeline/build.sh assets/source/11_cutout_v2.webp
+# Needs: python3 with numpy, opencv-python, pillow; and a Python with torch + transformers for depth.py
+#        (set DEPTH_PY to that interpreter, e.g. a venv: DEPTH_PY=.venv/bin/python).
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"; P="$ROOT/pipeline"
+CUT="${1:?cutout path}"; DEPTH_PY="${DEPTH_PY:-python3}"
+W="$ROOT/build"; mkdir -p "$W/I" "$W/d" "$W/m"
+cp "$ROOT/assets/source/06_plate.webp" "$W/I/6.webp"
+python3 "$P/prep_cutout.py" "$CUT" "$W/I/5.webp"                 # fit into the 1086x1448 frame
+# desktop: figures moved up 40 px
+python3 "$P/compose_desktop.py" "$W/I" "$W/d" 40
+"$DEPTH_PY" "$P/depth.py" "$W/d/base.png" "$W/d"
+python3 "$P/maps_v2.py" "$W/d/base.png" "$W/d" 10 2.0
+python3 "$P/soft_shadow.py" "$W/I" "$W/d" 40 30 0.3 0.16
+# mobile: iPhone 9:19.5 composition, crest box 640 px wide centred at y 700
+python3 "$P/compose_mobile.py" "$W/I" "$W/m" 640 700
+"$DEPTH_PY" "$P/depth.py" "$W/m/base.png" "$W/m"
+python3 "$P/maps_v2.py" "$W/m/base.png" "$W/m" 10 2.0
+python3 "$P/soft_shadow.py" "$W/I" "$W/m" -1 30 0.3 0.16
+python3 - "$W" "$ROOT/site" <<'PY'
+import sys, shutil
+from PIL import Image
+W, S = sys.argv[1], sys.argv[2]
+Image.open(f'{W}/d/base_soft.png').convert('RGB').save(f'{S}/base.jpg', quality=92)
+Image.open(f'{W}/m/base_soft.png').convert('RGB').save(f'{S}/base_m.jpg', quality=92)
+for a, b in [('d/normal.jpg','normal.jpg'),('d/mask.jpg','mask.jpg'),('d/height.jpg','height.jpg'),('m/normal.jpg','normal_m.jpg'),('m/mask.jpg','mask_m.jpg')]:
+    shutil.copy(f'{W}/{a}', f'{S}/{b}')
+print('site textures updated')
+PY
