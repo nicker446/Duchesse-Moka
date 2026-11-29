@@ -177,7 +177,9 @@ main { min-height: 100svh; display: flex; flex-direction: column; justify-conten
         rip = max(rip, max(ring, behind * 0.8) * fade);
         front = max(front, ring * fade);
       }
-      float maskV = texture2D(uMask, vUv).r;
+      vec2 mk = texture2D(uMask, vUv).rg;
+      float maskV = mk.r;
+      float bean = smoothstep(0.25, 0.75, mk.g);              // coffee beans: antique gold leaning to bronze
       float reveal = max(trail, rip) * maskV;
 
       vec3 n = texture2D(uNormal, vUv).rgb * 2.0 - 1.0;
@@ -200,6 +202,11 @@ main { min-height: 100svh; display: flex; flex-direction: column; justify-conten
       vec3 cDeep = vec3(0.19, 0.145, 0.105) + uAmbient * 0.35;
       vec3 cMid  = uBronze;
       vec3 cHigh = vec3(0.87, 0.79, 0.65);
+      // beans: deep roasted bronze -> antique gold -> warm pale gold, more saturated than the figures
+      cDeep = mix(cDeep, vec3(0.21, 0.115, 0.05) + uAmbient * 0.25, bean);
+      cMid  = mix(cMid,  vec3(0.64, 0.41, 0.17), bean);
+      cHigh = mix(cHigh, vec3(0.95, 0.77, 0.45), bean);
+      t = mix(t, pow(clamp((lum - 0.62) / 0.36, 0.0, 1.0), 1.6), bean);   // more of each bean lands on gold
       vec3 ramp = t < 0.5 ? mix(cDeep, cMid, t / 0.5) : mix(cMid, cHigh, (t - 0.5) / 0.5);
 
       // 2) what the metal reflects: a softbox above-left catches up-facing curves
@@ -211,7 +218,7 @@ main { min-height: 100svh; display: flex; flex-direction: column; justify-conten
       // when the pointer sits over the middle of the open lid, the lamp is turned down a little
       vec2 lidD = (uCursor - vec2(0.515, 0.53)) / vec2(0.2, 0.09);
       float lidDim = 1.0 - 0.4 * (1.0 - smoothstep(0.5, 1.2, length(lidD)));
-      vec3 sheen = mix(uBronze, cHigh, 0.65) * pow(nh, 10.0) * uLight * 0.85 * (0.35 + 0.65 * lamp) * lidDim;
+      vec3 sheen = mix(cMid, cHigh, 0.65) * pow(nh, 10.0) * uLight * 0.85 * (0.35 + 0.65 * lamp) * lidDim;
       vec3 glint = vec3(1.0, 0.96, 0.88) * pow(nh, 70.0) * uSpec * 0.8 * lamp * lidDim;
       // carved edges that face the pointer catch a thin line of light; it slides as the pointer moves
       vec2 tilt = n.xy / max(length(n.xy), 1e-3);
@@ -224,7 +231,7 @@ main { min-height: 100svh; display: flex; flex-direction: column; justify-conten
                  + sheen + glint + catchlight
                  + cHigh * front * 0.22 * maskV;                 // the wave front catches a bright edge
       vec3 matte = base * (0.85 + wrap * uLight * 0.25 * atten);
-      vec3 lit = mix(matte, metal, uMetallic);
+      vec3 lit = mix(matte, metal, mix(uMetallic, max(uMetallic, 0.85), bean));
       lit = (1.0 - exp(-lit * 1.6)) / (1.0 - exp(-1.6));    // highlights roll off instead of clipping
 
       vec3 col = mix(base, lit, reveal);
@@ -519,7 +526,7 @@ main { min-height: 100svh; display: flex; flex-direction: column; justify-conten
                         lift: 0.7, grow: 0.08, tilt: 1, shBlur: 6.5, shDist: 1, shAlpha: 0 };
   const CP = { ...CP_DEFAULTS };
   // crest box in % of the relief: desktop 420 px wide at y 300 of 1086 x 1448; phone 640 px wide at y 700 of 1086 x 2353
-  const BOX = window.DM_MOBILE ? { cx: 50, cy: 29.749, w: 58.932, h: 19.040 } : { cx: 50, cy: 20.718, w: 38.674, h: 20.304 };
+  const BOX = window.DM_MOBILE ? { cx: 50, cy: 29.749, w: 58.932, h: 19.040 } : { cx: 50, cy: 17.265, w: 38.674, h: 20.304 };
   function applyCP() {
     const w = BOX.w * CP.size, h = BOX.h * CP.size;
     wrap.style.width = w + '%'; wrap.style.height = h + '%';

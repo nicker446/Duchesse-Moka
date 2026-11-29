@@ -1,7 +1,10 @@
 import sys, numpy as np
 from PIL import Image
 src, out = sys.argv[1], sys.argv[2]
-im = Image.open(src).convert('RGBA'); a = np.array(im)[...,3]
+im = Image.open(src).convert('RGBA')
+# crop box from the cutout itself, or from a reference cutout (argv[3]) so a derived layer (e.g. the bean mask) lands in the same place
+ref = Image.open(sys.argv[3]).convert('RGBA') if len(sys.argv) > 3 else im
+a = np.array(ref)[...,3]
 ys, xs = np.where(a > 8); im = im.crop((xs.min(), ys.min(), xs.max()+1, ys.max()+1))
 # fit into the old figure box (x 10..1073, bottom 1272) of the 1086x1448 frame
 W = 1063; H = round(W * im.height / im.width)
