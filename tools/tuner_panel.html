@@ -1,0 +1,166 @@
+<!-- ===== colour & material tuner (added by tools/make_tuner.py) ===== -->
+<style>
+.tn {
+  position: fixed; z-index: 40; top: 14px; right: 14px; bottom: 14px; width: 300px; overflow-y: auto;
+  padding: 14px 16px 0; border-radius: 14px; background: rgba(28,24,20,.88); color: #f2ece2;
+  font: 13px/1.3 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 8px 30px rgba(0,0,0,.25);
+}
+.tn.closed { bottom: auto; overflow: hidden; padding-bottom: 14px; }
+.tn.closed .tn-body { display: none; }
+.tn-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tn-head b { font-size: 14px; letter-spacing: .02em; }
+.tn-hint { color: #b9ad9b; font-size: 12px; margin: 6px 0 4px; }
+.tn h3 { margin: 16px 0 8px; font-size: 12px; font-weight: 600; color: #d9b874; letter-spacing: .06em; }
+.tn-row { display: grid; grid-template-columns: 74px 1fr 38px; align-items: center; gap: 8px; margin: 7px 0; }
+.tn-row label { color: #d8cdbb; }
+.tn-row input[type=range] { width: 100%; accent-color: #c9a25a; }
+.tn-row input[type=color] { width: 100%; height: 24px; padding: 0; border: 1px solid rgba(255,255,255,.2); border-radius: 6px; background: none; cursor: pointer; }
+.tn-v { text-align: right; color: #b9ad9b; font-variant-numeric: tabular-nums; font-size: 12px; }
+.tn button {
+  font: inherit; color: inherit; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14);
+  border-radius: 8px; padding: 6px 10px; cursor: pointer;
+}
+.tn button:hover { background: rgba(255,255,255,.16); }
+.tn button:disabled { opacity: .4; cursor: default; }
+.tn-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; position: sticky; bottom: 0; padding: 10px 0 14px; background: rgb(32,28,23); }
+.tn-primary { background: #c9a25a !important; border-color: #c9a25a !important; color: #1c1712 !important; font-weight: 600; }
+.tn-status { width: 100%; color: #b9ad9b; font-size: 12px; margin-top: 4px; }
+</style>
+<aside class="tn" id="tn" aria-label="颜色和质感">
+  <div class="tn-head"><b>颜色和质感</b><button id="tnFold" aria-expanded="true">收起</button></div>
+  <div class="tn-body">
+    <p class="tn-hint">改完用鼠标划过浮雕、碰一下品牌字就能看到效果。满意了点「保存」，再告诉 Claude 同步到网站。</p>
+    <div id="tnGroups"></div>
+    <div class="tn-actions">
+      <button id="tnSave" class="tn-primary">保存</button>
+      <button id="tnCompare" title="按住时显示网站现在的样子">按住看原版</button>
+      <button id="tnReset">恢复网站原版</button>
+      <div class="tn-status" id="tnStatus" role="status">载入中…</div>
+    </div>
+  </div>
+</aside>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const status = t => { $('tnStatus').textContent = t; };
+  // what each control drives; `inv` sliders read the other way round (further right = lower value)
+  const GROUPS = [
+    { title: '浮雕金属（人物、宝箱）', target: 'relief', items: [
+      { k: 'bronzeDeep', label: '暗部颜色', type: 'color' },
+      { k: 'bronze', label: '主色', type: 'color' },
+      { k: 'bronzeHigh', label: '高光颜色', type: 'color' },
+      { k: 'metallic', label: '金属度', min: 0, max: 1, step: .01 },
+      { k: 'light', label: '光照强度', min: 0, max: 2, step: .01 },
+      { k: 'spec', label: '高光', min: 0, max: 2, step: .01 },
+      { k: 'ambient', label: '暗部亮度', min: 0, max: .5, step: .01 },
+      { k: 'bump', label: '凹凸强度', min: 0, max: 2, step: .01 },
+    ]},
+    { title: '咖啡豆', target: 'relief', items: [
+      { k: 'beanDeep', label: '暗部颜色', type: 'color' },
+      { k: 'beanMid', label: '主色', type: 'color' },
+      { k: 'beanHigh', label: '亮部颜色', type: 'color' },
+      { k: 'beanMetal', label: '金属度', min: .3, max: 1, step: .01 },
+      { k: 'beanGold', label: '金色面积', min: .4, max: .8, step: .01, inv: true },
+    ]},
+    { title: '鼠标划过的范围', target: 'relief', items: [
+      { k: 'brush', label: '笔刷大小', min: .03, max: .4, step: .01 },
+      { k: 'soft', label: '笔刷柔边', min: 0, max: .4, step: .01 },
+      { k: 'decay', label: '消退速度', min: .1, max: 2, step: .01 },
+    ]},
+    { title: '品牌字的金色', target: 'crest', items: [
+      { k: 'rest', label: '静止明暗', min: .6, max: 1.2, step: .01 },
+      { k: 'tone', label: '金色亮度', min: .6, max: 1.5, step: .01 },
+      { k: 'grain', label: '磨砂颗粒', min: 0, max: .4, step: .01 },
+      { k: 'satin', label: '光泽', min: 0, max: 1, step: .01 },
+      { k: 'sparkle', label: '闪点', min: 0, max: 1, step: .01 },
+    ]},
+  ];
+  let R, C, changed = false;
+  const tgt = t => t === 'relief' ? R : C;
+  const items = () => GROUPS.flatMap(g => g.items);
+  function build() {
+    const box = $('tnGroups');
+    for (const g of GROUPS) {
+      const h = document.createElement('h3'); h.textContent = g.title; box.appendChild(h);
+      for (const it of g.items) {
+        const row = document.createElement('div'); row.className = 'tn-row';
+        const id = 'tn_' + g.target + '_' + it.k;
+        const lab = document.createElement('label'); lab.htmlFor = id; lab.textContent = it.label;
+        const inp = document.createElement('input'); inp.id = id;
+        const val = document.createElement('span'); val.className = 'tn-v';
+        if (it.type === 'color') inp.type = 'color';
+        else { inp.type = 'range'; inp.min = it.min; inp.max = it.max; inp.step = it.step; }
+        it.inp = inp; it.val = val; it.target = g.target;
+        inp.addEventListener('input', () => {
+          let v = it.type === 'color' ? inp.value : +inp.value;
+          if (it.inv) v = +(it.min + it.max - v).toFixed(3);
+          tgt(it.target).params[it.k] = v; tgt(it.target).apply(); show(it); markChanged();
+        });
+        row.append(lab, inp, val); box.appendChild(row);
+      }
+    }
+  }
+  function show(it) {
+    const v = tgt(it.target).params[it.k];
+    if (it.type === 'color') { it.inp.value = v; it.val.textContent = ''; return; }
+    const shown = it.inv ? +(it.min + it.max - v).toFixed(3) : v;
+    it.inp.value = shown; it.val.textContent = shown.toFixed(2);
+  }
+  function load(saved) {
+    for (const it of items()) {
+      const T = tgt(it.target), from = saved && saved[it.target];
+      let v = from && from[it.k] !== undefined ? from[it.k] : T.DEFAULTS[it.k];
+      const ok = it.type === 'color' ? typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) : typeof v === 'number' && isFinite(v);
+      T.params[it.k] = ok ? v : T.DEFAULTS[it.k];
+    }
+    R.apply(); C.apply(); items().forEach(show);
+  }
+  const snapshot = () => {
+    const o = { relief: {}, crest: {} };
+    for (const it of items()) o[it.target][it.k] = tgt(it.target).params[it.k];
+    return o;
+  };
+  function markChanged() { changed = true; status('有未保存的修改'); }
+
+  $('tnFold').onclick = () => {
+    const closed = $('tn').classList.toggle('closed');
+    $('tnFold').textContent = closed ? '展开' : '收起'; $('tnFold').setAttribute('aria-expanded', String(!closed));
+  };
+  $('tnReset').onclick = () => { load(null); markChanged(); };
+  // hold to compare with what the live site uses
+  let held = null;
+  const down = () => { if (held) return; held = snapshot(); load(null); status('正在显示网站原版'); };
+  const up = () => { if (!held) return; load(held); held = null; status(changed ? '有未保存的修改' : '已恢复你的参数'); };
+  $('tnCompare').addEventListener('pointerdown', down);
+  addEventListener('pointerup', up); $('tnCompare').addEventListener('pointerleave', up);
+  addEventListener('beforeunload', e => { if (changed) { e.preventDefault(); e.returnValue = ''; } });
+
+  let db = null;
+  $('tnSave').onclick = async () => {
+    if (!db) { status('这里不能保存'); return; }
+    $('tnSave').disabled = true; status('保存中…');
+    try {
+      await db.doc('tuning/current').set({ ...snapshot(), savedAt: new Date().toISOString() });
+      changed = false; status('已保存 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) + '，告诉 Claude 同步');
+    } catch (err) { status(err && err.code === 'rate_limited' ? '保存太频繁，稍等再试' : '保存失败，请再试一次'); }
+    finally { $('tnSave').disabled = false; }
+  };
+  addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('tnSave').click(); } });
+
+  (async () => {
+    await new Promise(res => { const t = setInterval(() => { if (window.DM_RELIEF && window.DM_CREST) { clearInterval(t); res(); } }, 50); });
+    R = window.DM_RELIEF; C = window.DM_CREST; build(); load(null);
+    db = (window.claude && window.claude.use) ? await window.claude.use('db').catch(() => null) : null;
+    let note = '显示的是网站现在的参数';
+    if (db) {
+      try {
+        const snap = await Promise.race([db.doc('tuning/current').get(), new Promise((_, r) => setTimeout(() => r('timeout'), 10000))]);
+        const v = snap && (snap.data ? snap.data() : snap);
+        if (v && (v.relief || v.crest)) { load(v); note = '已载入上次保存的参数'; }
+      } catch (e) { /* nothing saved yet */ }
+    } else note += '（这里不能保存）';
+    status(note);
+  })();
+})();
+</script>

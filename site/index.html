@@ -95,6 +95,9 @@ main { min-height: 100svh; display: flex; flex-direction: column; justify-conten
   const DEFAULTS = {
     brush: 0.13, soft: 0.18, decay: 0.55, metallic: 0.53,
     light: 0.8, spec: 1.0, ambient: 0.1, bump: 1.0,
+    // colours of the metal under the plaster (figures and chest), and of the coffee beans
+    bronzeDeep: '#30251b', bronze: '#8f6d4a', bronzeHigh: '#ddc9a6',
+    beanDeep: '#361d0d', beanMid: '#a3692b', beanHigh: '#f2c473', beanMetal: 0.85, beanGold: 0.62,
   };
   const params = { ...DEFAULTS };
 
@@ -156,7 +159,8 @@ main { min-height: 100svh; display: flex; flex-direction: column; justify-conten
     uniform vec3 uRip[4];        // ripple centre (uv) and start time; z < 0 = unused
     uniform vec2 uCursor;
     uniform float uAspect, uIntro, uTime, uMetallic, uLight, uSpec, uAmbient, uBump, uShowNormal;
-    uniform vec3 uPlaster, uBronze;
+    uniform vec3 uPlaster, uBronze, uDeepC, uHighC, uBeanDeep, uBeanMid, uBeanHigh;
+    uniform float uBeanMetal, uBeanGold;
     ${noise}
     void main(){
       vec2 ar = vec2(uAspect, 1.0);
@@ -199,14 +203,14 @@ main { min-height: 100svh; display: flex; flex-direction: column; justify-conten
       //    deep umber (never black) -> bronze -> pale gold
       float lum = dot(base, vec3(0.299, 0.587, 0.114));
       float t = pow(clamp((lum - 0.66) / 0.32, 0.0, 1.0), 1.8);   // plaster mid-tones land on bronze
-      vec3 cDeep = vec3(0.19, 0.145, 0.105) + uAmbient * 0.35;
+      vec3 cDeep = uDeepC + uAmbient * 0.35;
       vec3 cMid  = uBronze;
-      vec3 cHigh = vec3(0.87, 0.79, 0.65);
+      vec3 cHigh = uHighC;
       // beans: deep roasted bronze -> antique gold -> warm pale gold, more saturated than the figures
-      cDeep = mix(cDeep, vec3(0.21, 0.115, 0.05) + uAmbient * 0.25, bean);
-      cMid  = mix(cMid,  vec3(0.64, 0.41, 0.17), bean);
-      cHigh = mix(cHigh, vec3(0.95, 0.77, 0.45), bean);
-      t = mix(t, pow(clamp((lum - 0.62) / 0.36, 0.0, 1.0), 1.6), bean);   // more of each bean lands on gold
+      cDeep = mix(cDeep, uBeanDeep + uAmbient * 0.25, bean);
+      cMid  = mix(cMid,  uBeanMid, bean);
+      cHigh = mix(cHigh, uBeanHigh, bean);
+      t = mix(t, pow(clamp((lum - uBeanGold) / 0.36, 0.0, 1.0), 1.6), bean);   // more of each bean lands on gold
       vec3 ramp = t < 0.5 ? mix(cDeep, cMid, t / 0.5) : mix(cMid, cHigh, (t - 0.5) / 0.5);
 
       // 2) what the metal reflects: a softbox above-left catches up-facing curves
@@ -231,7 +235,7 @@ main { min-height: 100svh; display: flex; flex-direction: column; justify-conten
                  + sheen + glint + catchlight
                  + cHigh * front * 0.22 * maskV;                 // the wave front catches a bright edge
       vec3 matte = base * (0.85 + wrap * uLight * 0.25 * atten);
-      vec3 lit = mix(matte, metal, mix(uMetallic, max(uMetallic, 0.85), bean));
+      vec3 lit = mix(matte, metal, mix(uMetallic, max(uMetallic, uBeanMetal), bean));
       lit = (1.0 - exp(-lit * 1.6)) / (1.0 - exp(-1.6));    // highlights roll off instead of clipping
 
       vec3 col = mix(base, lit, reveal);
@@ -284,7 +288,8 @@ main { min-height: 100svh; display: flex; flex-direction: column; justify-conten
       uTime: { value: 0 }, uMetallic: { value: params.metallic }, uLight: { value: params.light }, uSpec: { value: params.spec },
       uAmbient: { value: params.ambient }, uBump: { value: params.bump }, uShowNormal: { value: 0 },
       uRip: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0, 0, -1)) },
-      uPlaster: { value: new THREE.Color('#e3e0d8') }, uBronze: { value: new THREE.Color('#8f6d4a') },
+      uPlaster: { value: new THREE.Color('#e3e0d8') }, uBronze: { value: new THREE.Color() }, uDeepC: { value: new THREE.Color() }, uHighC: { value: new THREE.Color() },
+      uBeanDeep: { value: new THREE.Color() }, uBeanMid: { value: new THREE.Color() }, uBeanHigh: { value: new THREE.Color() }, uBeanMetal: { value: 0.85 }, uBeanGold: { value: 0.62 },
     },
   });
   const trailScene = new THREE.Scene(); trailScene.add(new THREE.Mesh(quad, trailMat));
@@ -373,13 +378,20 @@ main { min-height: 100svh; display: flex; flex-direction: column; justify-conten
   }
   requestAnimationFrame(frame);
 
-  // ---------- tuned values ----------
-  (() => {
+  // ---------- tuned values (the tuning page calls DM_RELIEF.apply after changing params) ----------
+  function applyParams() {
     trailMat.uniforms.uBrush.value = params.brush; trailMat.uniforms.uSoft.value = Math.min(params.soft, params.brush);
     trailMat.uniforms.uDecay.value = params.decay;
     mainMat.uniforms.uMetallic.value = MOBILE ? 0.7 : params.metallic; mainMat.uniforms.uLight.value = params.light;   // small screens need a clearer sheen
     mainMat.uniforms.uSpec.value = params.spec; mainMat.uniforms.uAmbient.value = params.ambient; mainMat.uniforms.uBump.value = params.bump;
-  })();
+    const m = mainMat.uniforms;
+    m.uBronze.value.set(params.bronze); m.uDeepC.value.set(params.bronzeDeep); m.uHighC.value.set(params.bronzeHigh);
+    m.uBeanDeep.value.set(params.beanDeep); m.uBeanMid.value.set(params.beanMid); m.uBeanHigh.value.set(params.beanHigh);
+    m.uBeanMetal.value = params.beanMetal; m.uBeanGold.value = params.beanGold;
+    dirty = true;
+  }
+  applyParams();
+  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams };
 })();
 </script>
 <script>
@@ -536,6 +548,7 @@ main { min-height: 100svh; display: flex; flex-direction: column; justify-conten
     resize();
   }
   applyCP();
+  window.DM_CREST = { params: CP, DEFAULTS: CP_DEFAULTS, apply: applyCP };
 
   // eased state
   let gold = 0, lift = 0, tx = 0, ty = 0, lx = 0.2, ly = -0.4, last = performance.now(), visible = true;

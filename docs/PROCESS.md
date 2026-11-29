@@ -38,11 +38,17 @@
   - 手机上点到字，金色保持 2.6 秒。
 - **手机判断**：`max-width: 820px`。布局切换时防抖重载。
 
-## 4. 涂色工具
+## 4. 调色台（原涂色工具）
 
-- 页面：`site/editor.html`，由 `tools/make_editor.py` 从 `site/index.html` 加上 `tools/editor_panel.html` 生成。改了网站之后要重新生成，并重新发布工具页（https://claude.ai/artifact/HnATqdzQ6qK1j2P3cKz9mw）。
-- 同步落合的修改：用 ArtifactData 读 `edits/mask` 拿到素材 id，用 Artifact read 的 path 参数下载这张 PNG，运行 `python3 tools/apply_mask.py <png>`，然后发布网站、记日志、推送。
-- 注意：重跑 `pipeline/build.sh` 会用自动生成的遮罩覆盖 `site/mask.jpg`。手动涂过的遮罩要另外保存在 `assets/masks/`，重建后再套回去。
+- 地址：https://claude.ai/artifact/HnATqdzQ6qK1j2P3cKz9mw 。页面是 `site/tuner.html`，由 `tools/make_tuner.py` 把 `site/index.html`（固定电脑版布局）和 `tools/tuner_panel.html` 拼起来。网站改了以后要重新生成并重新发布。
+- 可以调这些：
+  - 浮雕金属：暗部、主色、高光三个颜色，以及金属度、光照、高光、暗部亮度、凹凸强度。
+  - 咖啡豆：暗部、主色、亮部三个颜色，以及金属度、金色面积。
+  - 鼠标笔刷：大小、柔边、消退速度。
+  - 品牌字：静止明暗、金色亮度、磨砂颗粒、光泽、闪点。
+- 落合保存后，参数存在数据库的 `tuning/current`。同步步骤：用 ArtifactData 读出来存成 JSON，运行 `python3 tools/apply_tuning.py <json>`，它会写进 `site/index.html` 的 `DEFAULTS` 和 `CP_DEFAULTS`。然后重新生成预览和调色台，发布、记日志、推送。
+- 网站暴露 `window.DM_RELIEF` / `window.DM_CREST`（`params`、`DEFAULTS`、`apply`）给调色台用，对访客没有影响。
+- 涂色工具（2026-11-29 落合用它补了豆子遮罩，之后关掉）的代码存档在 `tools/archive/`。手动涂好的遮罩在 `assets/masks/mask_painted_2026-11-29.png`，重跑 `pipeline/build.sh` 之后，要用 `tools/apply_mask.py` 再套回去。
 
 ## 5. 本地检查
 
