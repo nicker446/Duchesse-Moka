@@ -41,3 +41,6 @@ for m, b, name in [('d/mask.jpg', 'bd/mask_sam.jpg', 'mask.jpg'), ('m/mask.jpg',
     cv2.imwrite(f'{S}/{name}', np.dstack([np.zeros_like(r), g, r]), [cv2.IMWRITE_JPEG_QUALITY, 95, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444])
 print('site textures updated')
 PY
+
+# side paper for wide screens (continues the relief past its left and right edges)
+python3 "$ROOT/tools/make_wall_side.py"

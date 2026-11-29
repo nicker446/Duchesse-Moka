@@ -9,7 +9,14 @@
 html, body { background: var(--wall); }
 body { margin: 0; }
 /* phones: when the relief is shorter than the screen, it sits in the middle instead of leaving bare wall below */
-main { min-height: 100svh; display: flex; flex-direction: column; justify-content: center; }
+main { min-height: 100svh; display: flex; flex-direction: column; justify-content: center; position: relative; overflow: hidden; overflow: clip; }
+/* wide screens: the paper carries on past the relief's sides (tools/make_wall_side.py), same grain, same light at the join */
+main::before, main::after {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 50%; pointer-events: none;
+  --rw: min(100%, calc(100vh * 1086 / 830)); --rw: min(100%, calc(100dvh * 1086 / 830));
+}
+main::before { right: calc(50% + var(--rw) / 2); background: url("wall_l.jpg") right top / auto 100% no-repeat; }
+main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") left top / auto 100% no-repeat; }
 .relief {
   position: relative;
   display: block;
@@ -28,6 +35,7 @@ main { min-height: 100svh; display: flex; flex-direction: column; justify-conten
 /* phones: the tall iPhone composition, fitted to the visible screen */
 @media (max-width: 1px) {
   main { height: 100vh; height: 100dvh; min-height: 0; align-items: center; overflow: hidden; }
+  main::before, main::after { display: none; }
   .relief { flex: none; aspect-ratio: 1086 / 2353; width: min(100vw, calc(100dvh * 1086 / 2353)); cursor: default; }
 }
 .sr-only {
