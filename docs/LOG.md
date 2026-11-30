@@ -505,3 +505,11 @@
     - Apollo: the sun's gold shows while the carving is still rising.
     - No page errors.
     - Screenshot `docs/v64_gold_with_rise_misty_edges.jpg`. Site published as choose v14.
+- **Choose page v15**: 落合 said Apollo's gold now jumped straight in, with no effect at all. As the figure appears, the gold should start to spread and take about three to four seconds to open out fully. The other panels had the same problem.
+  - **Cause**: the panels' gold followed the scroll position. Scrolling to Apollo had already taken the reader past Apollo's anchor into the next stretch, where Apollo was "leaving" at a high level. The simulation then filled almost everything in a fraction of a second.
+  - **Fix**: each panel's gold follows its own clock, a spread from where the gold lands (the fill order G) outwards.
+    - It starts 0.15 s after the panel's figure starts to rise and runs 4.2 s, eased in and out.
+    - In the simulation, a panel's target can never run ahead of that spread, whichever stretch the scroll is in (`want = min(want, spread)`).
+    - Leaving is still driven by the scroll.
+    - With reduced motion, the gold is there at once.
+  - **Test**: scrolled quickly from the beans to Apollo. The figure rises and the gold starts with it: the sun first (where it lands), then the lyre, then the beans by the hand last, over about 4 s. The middle row spreads the same way. No page errors. Screenshot `docs/v65_panel_gold_spreads.jpg`. Site published as choose v15.

@@ -154,6 +154,7 @@ GOLD_SIM = r"""
     uniform vec2 uLvl[5];
     uniform vec4 uRect[4];
     uniform float uProg[4];
+    uniform float uGP[4];        // each panel's gold, spreading over a few seconds from when its figure starts to rise
     uniform vec2 uTexel;
     uniform float uTime, uAspect, uPaintH, uH;
     ${noise}
@@ -200,11 +201,18 @@ GOLD_SIM = r"""
       vec2 lv = row < 1276.0 ? uLvl[1] : row < 1796.0 ? uLvl[2] : row < 2476.0 ? uLvl[3] : uLvl[4];
       vec3 gd = texture2D(uGold, vUv).rgb;
       float melt = 0.0;
+      float gpx = 1.0;                                                 // on a panel: its own spread, over a few seconds
+      for (int i = 0; i < 4; i++) {
+        vec4 Rc = uRect[i];
+        if (vUv.x >= Rc.x && vUv.x <= Rc.z && vUv.y >= Rc.y && vUv.y <= Rc.w) gpx = uGP[i];
+      }
       // where the gold should be now (from the station's level and its order: arriving or leaving), whichever way the
       // reader scrolls: short of it, gold is poured (mostly along the upper edges, so it runs down); beyond it, the set gold
       // melts, runs down and drips off the lower edges
       float wob = 0.06 * fbm(vUv * vec2(uAspect, 1.0) * 34.0 + vec2(uTime * 0.05, -uTime * 0.04));   // never a straight front
       float want = lv.y > 0.5 ? smoothstep(0.0, 0.06, lv.x * 1.1 - 0.04 - gd.b - wob) : smoothstep(0.0, 0.06, lv.x * 1.1 - 0.04 - gd.g - wob);
+      // a panel's gold never runs ahead of its own spread (from where it lands, out, over ~4.2 s), whichever stretch we are in
+      if (row >= 1276.0) want = min(want, smoothstep(0.0, 0.06, gpx * 1.1 - 0.04 - gd.g - wob));
       float topEdge = m * (1.0 - mU);
       float room = max(0.34 - (h + sg), 0.0) / 0.34;
       float inj = want * m * (0.02 + 0.08 * topEdge) * room;
@@ -484,7 +492,7 @@ sub('''  const trailScene = new THREE.Scene(); trailScene.add(new THREE.Mesh(qua
     vertexShader: vert, fragmentShader: `''' + GOLD_SIM + '''`,
     uniforms: {
       uPrev: { value: simB ? simB.texture : null }, uMask: { value: tMask }, uPaint: { value: tPaint }, uGold: { value: tGold },
-      uLvl: { value: [] }, uRect: { value: [] }, uProg: { value: [0, 0, 0, 0] },
+      uLvl: { value: [] }, uRect: { value: [] }, uProg: { value: [0, 0, 0, 0] }, uGP: { value: [0, 0, 0, 0] },
       uTexel: { value: new THREE.Vector2(1 / SW, 1 / SH) }, uTime: { value: 0 }, uAspect: { value: ASPECT }, uPaintH: { value: @H@ - 1276 }, uH: { value: @H@ },
     },
   });
@@ -654,6 +662,14 @@ SEQ = r'''
     window.DM_GOLD.crest = U.uLvl.value[0].x;
     // the molten gold: a fixed 240 steps a second while anything is moving, and a few seconds after, to cool and settle
     let simming = false;
+    let spreading = false;
+    for (let i = 0; i < 4; i++) {
+      const st = SEQ.start[i], x = st < 0 ? 0 : clamp01((clockT - st - 0.15) / 4.2);
+      const e = x * x * (3 - 2 * x);
+      simMat.uniforms.uGP.value[i] = reduceMotion ? (st < 0 ? 0 : 1) : e;
+      if (x > 0 && x < 1) spreading = true;
+    }
+    if (spreading) simUntil = Math.max(simUntil, clockT + 7);
     if (simA) {
       if (!U.uGoldSim.value) {
         simMat.uniforms.uLvl.value = U.uLvl.value; simMat.uniforms.uRect.value = U.uRect.value; simMat.uniforms.uProg.value = U.uProg.value;
