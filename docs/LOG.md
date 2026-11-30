@@ -219,3 +219,8 @@
     - The frames end at row 2904; the canvas was extended to 3050 rows (`extend_relief.py` EXTRA 1742), and the page's height-dependent values were converted to 3050.
   - **Code**: `tools/place_figures.py` has switched to this frame layout. The earlier pinwheel slots and `PLACE` are kept for reference but no longer used. Still no hover metal.
   - **Test**: local check at 1440×900 (page height 3307 px) and 390×844 phone, no errors, phone unchanged. Screenshot `docs/v49_framed_same_scale.jpg`. Site published as v49, tuner as v24.
+- **v50**: 落合's comment on the artifact: the frames on both sides should be a little wider, ending about where the clothes end.
+  - **Measured**: in the main relief above, the knight's cloak reaches column 10 and the goddess's dress reaches column 1062. The lower frames' outer lines were at about 39 and 1047.
+  - **Change**: the four frames are now wider and their outer lines sit at columns 10 and 1062. In `place_figures.py`, `LEFT0, ROW_W` changed from `14, 1058` to `-15, 1102`; the blank rim of each frame piece runs off the page, so the frame is cut to the page width. The two middle portrait frames widen with them. The figures stay the same size and are centred in their frames again.
+  - **Re-runnable**: `place_figures.py` now reads the page before any figure from `build/no_figures/base.jpg` (`build.sh` copies it there first), so re-running it no longer stacks figures twice. For this run, that page was rebuilt from v45's figure-free base: same first 1308 rows, then the same paper extension.
+  - **Test**: local check at 1440×900 (page height 3307 px) and 390×844 phone, no errors, phone unchanged. Screenshot `docs/v50_frames_to_hems.jpg`. Site published as v50, tuner as v25.

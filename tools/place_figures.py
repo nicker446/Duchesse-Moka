@@ -101,7 +101,9 @@ def place(name, slot, beans, base, mask, normal, over=1.0):
 HEAD = 62                                                    # head height in relief pixels, for everyone
 HEADS = {'apollo': 144, 'urn_goddess': 166, 'dionysus': 166, 'athena': 176}   # head height in each picture: twice its eye-to-chin (hair, helmet and leaves left out)
 PAD = 58                                                     # from the frame piece's outer edge to the figure
-TOP0, LEFT0, ROW_W = 1276, 14, 1058                          # where the stack starts and how wide it is
+TOP0, LEFT0, ROW_W = 1276, -15, 1102                         # where the stack starts and how wide it is: the frames' outer lines
+                                                             # at columns 10 and 1062, where the knight's cloak and the goddess's
+                                                             # dress end above (落合 2026-11-30); the pieces' blank rim runs off the page
 PANELS = [   # name, which row, which side ('full', 'left', 'right')
     ('apollo', 0, 'full'),
     ('dionysus', 1, 'left'), ('urn_goddess', 1, 'right'),
@@ -159,8 +161,9 @@ def layout():
 def compose(base):
     figs, boxes, bottom = layout()
     for n, (x0, y0, bw, bh) in boxes.items():
-        sl = (slice(y0, y0 + bh), slice(x0, x0 + bw))
-        base[sl] = np.clip(base[sl].astype(np.float32) * frame_ratio(bw, bh)[..., None], 0, 255)
+        a, b = max(x0, 0), min(x0 + bw, base.shape[1])               # a frame wider than the page loses only its blank rim
+        sl = (slice(y0, y0 + bh), slice(a, b))
+        base[sl] = np.clip(base[sl].astype(np.float32) * frame_ratio(bw, bh)[:, a - x0:b - x0, None], 0, 255)
         al, shade = figs[n]; h, w = al.shape
         px = x0 + (bw - w) // 2
         py = y0 + bh - PAD - 3 - h                                  # standing on the same line inside each row's frames
@@ -173,7 +176,7 @@ def compose(base):
 
 if __name__ == '__main__':
     p = root / 'site' / 'base.jpg'
-    base = cv2.imread(str(p), cv2.IMREAD_COLOR)
+    base = cv2.imread(str(root / 'build/no_figures/base.jpg'), cv2.IMREAD_COLOR)   # the page before any figure: safe to rerun
     bottom = compose(base)
     assert base.shape[0] >= bottom + 60, (base.shape, bottom)
     cv2.imwrite(str(p), base, [cv2.IMWRITE_JPEG_QUALITY, 92, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444])
