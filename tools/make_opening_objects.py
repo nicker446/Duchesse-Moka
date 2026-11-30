@@ -1,0 +1,34 @@
+# The opening's objects (落合 2026-11-30): the relief above is woken one object at a time, as the panels rise: the knight, the
+# chest (with its beans), the goddess, and the rest (frame, arch). site/opening_objects.png: R = 0 knight, 85 chest,
+# 170 goddess, 255 the rest. Split by a watershed on the relief's own picture from a seed in each, inside the silhouette.
+import pathlib, numpy as np, cv2
+from PIL import Image
+from scipy import ndimage as nd
+root = pathlib.Path(__file__).resolve().parent.parent
+S = root / 'site'
+ROWS = 1320
+m = np.asarray(Image.open(S / 'mask.jpg').convert('RGB')).astype(np.float32) / 255
+fg = np.maximum(m[..., 0], m[..., 1])[:ROWS] > 0.5
+b = cv2.imread(str(S / 'base.jpg'))[:ROWS]
+# the chest is a box: inside its outline it is the chest (but for the goddess's arm resting on its lid), and so are the
+# beans spilled on the floor; the rest of the silhouette is the knight to the left, the goddess to the right
+yy, xx = np.mgrid[0:fg.shape[0], 0:fg.shape[1]]
+# the chest's own outline: the lid and its scrolls, the knight's drape over its left side, the goddess's hand on its lid
+# and her drape over its right side, the front box below (drawn on the picture at full size)
+chest = np.zeros(fg.shape, np.uint8)
+cv2.fillPoly(chest, [np.array([(300, 430), (790, 430), (790, 472), (858, 472), (858, 532), (818, 542), (818, 800), (870, 804),
+                               (870, 1128), (282, 1128), (282, 804), (336, 800), (336, 540), (300, 530)], np.int32)], 1)
+chest = chest.astype(bool)
+arm = np.zeros(fg.shape, bool)
+beans = (np.asarray(Image.open(S / 'mask.jpg').convert('RGB'))[:ROWS, :, 1] > 128) & (yy > 1090)
+ws = np.where(xx < 583, 1, 3)
+ws[(chest & ~arm) | beans] = 2
+ws[~fg] = 4
+# soft memberships (R knight, G chest, B goddess; the rest is the frame, the arch and the paper), feathered so that two
+# objects rising at different moments meet without a seam
+H = cv2.imread(str(S / 'base.jpg')).shape[0]
+soft = np.zeros((H, b.shape[1], 3), np.float32)
+for c, k in enumerate((1, 2, 3)):
+    soft[:ROWS, :, c] = cv2.GaussianBlur((ws == k).astype(np.float32), (0, 0), 2.5)
+Image.fromarray(np.clip(soft * 255 + .5, 0, 255).astype(np.uint8)).save(S / 'opening_objects.png', optimize=True)
+print({k: int((ws == k).sum()) for k in range(1, 5)})

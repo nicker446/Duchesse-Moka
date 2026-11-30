@@ -326,7 +326,9 @@ sub('''    uniform sampler2D uBase, uNormal, uMask, uTrail;''', '''    uniform s
     uniform float uSimOn;
     uniform vec2 uSimTexel;
     uniform sampler2D uBlank, uRub, uHeight;   // the opening: the blank sheet, where it has been rubbed, the relief's height
-    uniform float uIntroOn, uIntroAll;''')
+    uniform float uIntroOn, uIntroAll;
+    uniform sampler2D uObjMap;   // the opening's objects: r knight, g chest, b goddess (soft); the rest is the frame and the arch
+    uniform vec3 uObj[4];        // each object: where it was woken (uv) and seconds since (< 0: still asleep)''')
 
 PANEL = r'''      vec3 base = texture2D(uBase, vUv).rgb;
       float introP = 1.0;
@@ -336,26 +338,31 @@ PANEL = r'''      vec3 base = texture2D(uBase, vUv).rgb;
         // (highest parts first, a faint rim at the plaster line), lit by the pointer as it rises, then settles to its own light
         float row0 = (1.0 - vUv.y) * uWH.y;
         if (row0 < 1320.0) {
-          // not cut out of the sheet: the surface itself swells. Where the light has passed the carving's depth grows from
-          // nothing to its full depth (its high parts a little ahead), lit for real from its normals: by the pointer's low lamp
-          // where that is near, by the room's light elsewhere; its hollows darken as it deepens; risen, it is the carving as is
+          // each object (the knight, the chest, the goddess, then the frame and the arch) rises exactly as the panels do:
+          // the plaster's surface sinks and the carving comes up through it, highest parts first, a faint rim at the plaster
+          // line, a slow light turning over it; starting where the pointer woke it and spreading over the whole object
           vec3 blank = texture2D(uBlank, vUv).rgb;
-          vec2 tq = vec2(6.0 / 1166.0, 6.0 / 3050.0);
-          float pI = (texture2D(uRub, vUv).g * 4.0 + texture2D(uRub, vUv + vec2(tq.x, 0.0)).g + texture2D(uRub, vUv - vec2(tq.x, 0.0)).g
-                    + texture2D(uRub, vUv + vec2(0.0, tq.y)).g + texture2D(uRub, vUv - vec2(0.0, tq.y)).g) / 8.0;
-          introP = pI;
+          vec3 om = texture2D(uObjMap, vUv).rgb;
+          float bgw = clamp(1.0 - om.r - om.g - om.b, 0.0, 1.0);
+          vec2 arI = vec2(uAspect, 1.0);
+          float pk[4];
+          for (int i = 0; i < 4; i++) {
+            vec3 ob = uObj[i];
+            pk[i] = ob.z < 0.0 ? 0.0 : clamp((ob.z - length((vUv - ob.xy) * arI) * 3.0) / 3.2, 0.0, 1.0);
+          }
+          float pl = om.r * pk[0] + om.g * pk[1] + om.b * pk[2] + bgw * pk[3];
+          introP = pl;
           float hI = texture2D(uHeight, vUv).r;
-          float dI = clamp(pI * 1.25 - (1.0 - hI) * 0.25, 0.0, 1.0); dI = dI * dI * (3.0 - 2.0 * dI);
-          vec3 nb = texture2D(uNormal, vUv).rgb * 2.0 - 1.0;
-          vec3 nS = normalize(vec3(nb.xy * dI * 1.3, 1.0));
-          vec2 toP = (uCursor - vUv) * vec2(uAspect, 1.0);
-          float lampI = uPointerOn * (1.0 - smoothstep(0.05, 0.45, length(toP)));
-          vec3 Lx = normalize(mix(normalize(vec3(-0.5, 0.6, 0.65)), normalize(vec3(toP, 0.3)), lampI));
-          float shade = 1.0 + 0.85 * (dot(nS, Lx) - Lx.z);
-          float sheen = pow(max(dot(nS, normalize(Lx + vec3(0.0, 0.0, 1.0))), 0.0), 24.0) * 0.12 * lampI * dI;
-          vec3 occl = pow(clamp(base / max(blank, vec3(0.04)), 0.0, 1.2), vec3(0.55 * dI));
-          vec3 relit = blank * shade * occl + vec3(1.0, 0.95, 0.88) * sheen;
-          base = mix(relit, base, smoothstep(0.8, 1.0, pI));
+          float lvI = 1.0 - 1.22 * smoothstep(0.1, 0.85, pl);
+          float wI = smoothstep(lvI - 0.04, lvI + 0.3, hI);
+          float rimI = exp(-pow((hI - lvI - 0.02) / 0.03, 2.0)) * wI * (1.0 - smoothstep(0.85, 1.0, pl));
+          vec3 litI = blank * pow(base / max(blank, vec3(0.04)), vec3(wI));
+          vec3 nI = normalize(texture2D(uNormal, vUv).rgb * 2.0 - 1.0);
+          vec3 LnI = normalize(vec3(0.55 - 1.0 * smoothstep(0.0, 1.0, pl), 0.6, 0.55));
+          vec3 LfI = normalize(vec3(-0.5, 0.6, 0.65));
+          litI *= 1.0 + 0.28 * (dot(nI, LnI) - dot(nI, LfI)) * (1.0 - smoothstep(0.55, 1.0, pl)) * wI;
+          base = litI;
+          introAdd = vec3(1.0, 0.92, 0.76) * rimI * 0.035;
         }
       }
       vec3 panelAdd = vec3(0.0);
@@ -516,7 +523,7 @@ for n in ORDER:
     srcs.append([(fx_ + fw * 0.5) / W, 1 - (fy_ + fh * 0.42) / H])
 sub('''  const tBase = tex('base' + SFX + '.jpg'), tNormal = tex('normal' + SFX + '.jpg'), tMask = tex('mask' + SFX + '.jpg');''',
     '''  const tBase = tex('base' + SFX + '.jpg'), tNormal = tex('normal' + SFX + '.jpg'), tMask = tex('mask' + SFX + '.jpg');
-  const tPlain = MOBILE ? tBase : tex('base_plain.jpg'), tFrames = MOBILE ? tBase : tex('base_frames.jpg'), tFx = MOBILE ? tBase : tex('cardfx.jpg'), tGold = MOBILE ? tBase : tex('gold.png'), tBlank = MOBILE ? tBase : tex('base_blank.jpg'), tHeight = MOBILE ? tBase : tex('height.jpg');
+  const tPlain = MOBILE ? tBase : tex('base_plain.jpg'), tFrames = MOBILE ? tBase : tex('base_frames.jpg'), tFx = MOBILE ? tBase : tex('cardfx.jpg'), tGold = MOBILE ? tBase : tex('gold.png'), tBlank = MOBILE ? tBase : tex('base_blank.jpg'), tHeight = MOBILE ? tBase : tex('height.jpg'), tObj = MOBILE ? tBase : tex('opening_objects.png');
   // the gold painting below the main frame: a canvas the page paints into, shown through a texture
   const PAINT_Y0 = 1276, PAINT_W = @W@, PAINT_H = @H@ - 1276;
   const paintCv = document.createElement('canvas'); paintCv.width = PAINT_W; paintCv.height = PAINT_H;
@@ -525,7 +532,7 @@ sub('''  const tBase = tex('base' + SFX + '.jpg'), tNormal = tex('normal' + SFX 
   // the opening: a quarter-size grid of where the pointer's light has passed (the top 1320 rows), to know when it is done
   const RUB_W = Math.round(@W@ / 4), RUB_H = 330;
   const rubGrid = new Uint8Array(RUB_W * RUB_H);''')
-sub('''    if (loaded < 3) return;''', '''    if (loaded < (MOBILE ? 3 : 9)) return;''')
+sub('''    if (loaded < 3) return;''', '''    if (loaded < (MOBILE ? 3 : 10)) return;''')
 sub('''  let rtB = new THREE.WebGLRenderTarget(TW, TH, rtOpts);''', '''  let rtB = new THREE.WebGLRenderTarget(TW, TH, rtOpts);
   // the ink field: half-float where the GPU can draw into it (smooth washes), bytes otherwise (the growth never stalls)
   const gl2 = renderer.capabilities.isWebGL2;
@@ -585,6 +592,7 @@ sub('''      uBeanDeep: { value: new THREE.Color() }, uBeanMid: { value: new THR
       uExt: {{ value: [[0, 1], [699, 1185], [1276, 1796], [1796, 2476], [2476, {H}]].map(e => new THREE.Vector2(...e)) }},
       uPaint: {{ value: tPaint }}, uPaintH: {{ value: {H} - 1276 }}, uPaintMode: {{ value: 0 }}, uPointerOn: {{ value: 0 }},
       uBlank: {{ value: tBlank }}, uRub: {{ value: rubB.texture }}, uHeight: {{ value: tHeight }}, uIntroOn: {{ value: 0 }}, uIntroAll: {{ value: 0 }},
+      uObjMap: {{ value: tObj }}, uObj: {{ value: [0, 1, 2, 3].map(() => new THREE.Vector3(0, 0, -1)) }},
       uGoldSim: {{ value: null }}, uSimOn: {{ value: 0 }}, uSimTexel: {{ value: new THREE.Vector2(1 / Math.round({W} / 2), 1 / Math.round({H} / 2)) }},
       uInkLight: {{ value: new THREE.Vector2({560 / W:.4f}, {1 - 520 / H:.4f}) }},
       uTexB: {{ value: new THREE.Vector2(1 / {W}, 1 / {H}) }}, uWH: {{ value: new THREE.Vector2({W}, {H}) }},
@@ -731,53 +739,55 @@ SEQ = r'''
   function enterIntro() {
     if (MOBILE || reduceMotion) return;
     INTRO.stage = 'waiting'; INTRO.allAt = -1; INTRO.last = null;
-    rubGrid.fill(0); clearRub(); rubMat.uniforms.uAll.value = 0;
-    mainMat.uniforms.uRub.value = rubB.texture;
+    rubGrid.fill(0);
+    for (let i = 0; i < 4; i++) { objStart[i] = -1; mainMat.uniforms.uObj.value[i].set(0, 0, -1); }
     mainMat.uniforms.uIntroOn.value = 1;
     lockScroll(true); dirty = true;
   }
   INTRO.click = () => { if (INTRO.stage === 'waiting') { INTRO.stage = 'flying'; INTRO.flyAtWall = performance.now(); dirty = true; } };
-  function markAt(cx, cy) {                                               // the grid: has the light passed here
-    const r = host.getBoundingClientRect();
-    const x = (cx - r.left) / r.width * RUB_W, y = (cy - r.top) / r.height * @H@ / 4;
-    const a = INTRO.last || [x, y], n = Math.max(1, Math.ceil(Math.hypot(x - a[0], y - a[1]) / 6)), rad = 22;
-    for (let i = 1; i <= n; i++) {
-      const qx = a[0] + (x - a[0]) * i / n, qy = a[1] + (y - a[1]) * i / n;
-      for (let yy = Math.max(0, Math.floor(qy - rad)); yy <= Math.min(RUB_H - 1, Math.ceil(qy + rad)); yy++)
-        for (let xx = Math.max(0, Math.floor(qx - rad)); xx <= Math.min(RUB_W - 1, Math.ceil(qx + rad)); xx++)
-          if ((xx - qx) ** 2 + (yy - qy) ** 2 <= rad * rad) rubGrid[yy * RUB_W + xx] = 1;
-    }
-    INTRO.last = [x, y];
-  }
+  // which object is under a point: from the same map, read once at a quarter size
+  let objMap = null;
   if (!MOBILE) {
-    host.addEventListener('pointermove', e => { if (INTRO.stage === 'rubbing') markAt(e.clientX, e.clientY); });
-    host.addEventListener('pointerleave', () => { INTRO.last = null; });
+    const im = new Image();
+    im.onload = () => {
+      const c = document.createElement('canvas'); c.width = RUB_W; c.height = Math.round(@H@ / 4);
+      const g = c.getContext('2d'); g.drawImage(im, 0, 0, c.width, c.height);
+      objMap = g.getImageData(0, 0, RUB_W, RUB_H).data;
+    };
+    im.src = 'opening_objects.png';
   }
+  const objAt = (gx, gy) => {
+    if (!objMap || gx < 0 || gy < 0 || gx >= RUB_W || gy >= RUB_H) return -1;
+    const o = (Math.floor(gy) * RUB_W + Math.floor(gx)) * 4, v = [objMap[o], objMap[o + 1], objMap[o + 2]], m = Math.max(...v);
+    return m > 70 ? v.indexOf(m) : -1;
+  };
+  const objStart = [-1, -1, -1, -1];
+  function wake(i, u, v) {
+    if (objStart[i] >= 0) return;
+    objStart[i] = clockT; mainMat.uniforms.uObj.value[i].set(u, v, 0); dirty = true;
+  }
+  function nearPointer(cx, cy) {                                         // the pointer near an object wakes it, from there
+    const r = host.getBoundingClientRect();
+    const gx = (cx - r.left) / r.width * RUB_W, gy = (cy - r.top) / r.height * @H@ / 4;
+    for (const [dx, dy] of [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12], [9, 9], [-9, 9], [9, -9], [-9, -9]]) {
+      const k = objAt(gx + dx, gy + dy);
+      if (k >= 0) wake(k, (cx - r.left) / r.width, 1 - (cy - r.top) / r.height);
+    }
+  }
+  if (!MOBILE) host.addEventListener('pointermove', e => { if (INTRO.stage === 'rubbing') nearPointer(e.clientX, e.clientY); });
   function stepIntro(dt) {
     if (INTRO.stage === 'done') return false;
     const U = mainMat.uniforms;
     if (INTRO.stage === 'flying' && performance.now() - INTRO.flyAtWall > 1900) INTRO.stage = 'rubbing';
-    if (INTRO.stage === 'rubbing' && important && important.length && clockT > INTRO.checkAt) {
-      INTRO.checkAt = clockT + 0.25;
-      // only what the reader can reach: the part of the figures and the chest on the first screen (the page is held at the top)
-      const hr = host.getBoundingClientRect(), maxRow = Math.min(RUB_H, Math.floor((innerHeight - hr.top) / hr.height * @H@ / 4));
-      let got = 0, all = 0;
-      for (const i of important) { if (i >= maxRow * RUB_W) break; all++; got += rubGrid[i]; }
-      if (all && got / all > 0.8) { INTRO.stage = 'finishing'; INTRO.allAt = clockT; }
+    for (let i = 0; i < 4; i++) U.uObj.value[i].z = objStart[i] < 0 ? -1 : clockT - objStart[i];
+    if (INTRO.stage === 'rubbing' && objStart[0] >= 0 && objStart[1] >= 0 && objStart[2] >= 0 && objStart[3] < 0 &&
+        clockT - Math.max(objStart[0], objStart[1], objStart[2]) > 0.6) {
+      wake(3, 0.5, 1 - 250 / @H@);                                       // the frame and the arch, from the crest outwards
+      INTRO.stage = 'finishing'; INTRO.allAt = clockT;
     }
-    if (INTRO.stage === 'finishing') {
-      rubMat.uniforms.uAll.value = clamp01((clockT - INTRO.allAt) / 0.6);
-      if (clockT - INTRO.allAt > 3.6) { INTRO.stage = 'done'; U.uIntroOn.value = 0; lockScroll(false); }
+    if (INTRO.stage === 'finishing' && clockT - INTRO.allAt > 5.2 && objStart.every(t => t >= 0 && clockT - t > 4.6)) {
+      INTRO.stage = 'done'; U.uIntroOn.value = 0; lockScroll(false);
     }
-    // the light's field and the rise that follows it
-    const ru = rubMat.uniforms;
-    ru.uOn.value = INTRO.stage === 'rubbing' && hovering && speed > 0.02 ? 1 : 0;
-    ru.uCursor.value.copy(cur); ru.uPrevCursor.value.copy(prev);
-    ru.uTime.value = clockT; ru.uDt.value = dt;
-    ru.uPrev.value = rubB.texture;
-    renderer.setRenderTarget(rubA); renderer.render(rubScene, camera); renderer.setRenderTarget(null);
-    [rubA, rubB] = [rubB, rubA];
-    U.uRub.value = rubB.texture;
     return true;
   }
 

@@ -579,3 +579,19 @@
     - Once risen it is the photograph exactly (blended in over rise 0.8–1).
   - **The light's field**: broader (brush 0.055), with a softer edge (inner 10%), building up more gently (0.07 a frame). The rise is sampled with a small blur, so its edge is a gentle swell, never a cut.
   - **Test**: one pass over the knight gives a shallow, lit bas-relief with soft edges. A second later it has deepened (folds, muscles, the shield's spiral). The full sweep ends the opening. No page errors. Screenshot `docs/v69_opening_surface_swells.jpg`. Site published as choose v19.
+- **Choose page v20**: 落合 explained what the opening should be. Not a sticker rubbed off a picture, but the plaster relief rising exactly like Apollo and the other panels. With the pointer near a figure or the chest, the light's range wakes it: it spreads out from there and comes up out of the plaster bit by bit, like the panels' animation.
+  - **The objects**: new `tools/make_opening_objects.py` writes `site/opening_objects.png`. Its channels are soft memberships (feathered 2.5 px): R the knight, G the chest, B the goddess; the frame, the arch and the paper are the rest.
+    - The chest follows its own outline, drawn on the picture: the lid with its scrolls, the knight's drape over its left side, the goddess's hand on the lid and her drape over its right side, the front box. The spilled beans go with it.
+    - The rest of the silhouette (mask R) is the knight on the left and the goddess on the right.
+    - Two earlier tries failed. A watershed on the picture stopped at inner edges. A rectangle for the chest cut a straight edge through the knight while the chest was still asleep.
+  - **Waking**: in the opening, a pointer within about 50 px of an object wakes it, from that point. Once the three are awake, the frame and the arch wake 0.6 s later, from the crest outwards. When everything has risen, scrolling is released.
+  - **The rise is scheme B**, as on the panels:
+    - The plaster's level sinks, `1 − 1.22·smoothstep(0.1, 0.85, p)`, and the carving comes up through it highest parts first (the relief's own `height.jpg`), with the faint rim at the plaster line and the slow light turning over it.
+    - Each object's p runs 3.2 s, delayed by its distance from where it was woken (3 s per unit of height), so it spreads out from the pointer.
+    - The light's field and the "swelling surface" of v18 and v19 are no longer used.
+  - **Hover bronze**: the hover light's sheen still shows on what has risen.
+  - **Test**:
+    - A brief pass near the knight wakes him. He comes up as a faint ghost from that point, then rises fully within about 3 s, with no straight cut.
+    - Passing the chest and the goddess wakes them the same way; then the frame and the arch come up and scrolling is released.
+    - Phone unchanged; no page errors.
+    - Screenshot `docs/v70_opening_objects_rise.jpg`. Site published as choose v20.
