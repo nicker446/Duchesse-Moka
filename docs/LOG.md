@@ -134,3 +134,12 @@
   - `pipeline/build.sh` and `tools/apply_mask.py` are updated to match.
   - Nothing else from v37–v39 came back (no clicking the crest to send the hand down, no card area).
   - Tested locally at 1440×900 (top and bottom of the page, hover gold on the crest) and on a 390×844 phone: no page errors, no horizontal scrolling, phone unchanged. Screenshot: `docs/v41_frame_up.jpg`. Site published as v41, tuner as v16.
+- **v42**: Luohe left a comment on the artifact: "拉长这个白色的画布，往下拉长" (make the white canvas longer, extend it downwards).
+  - New `tools/extend_relief.py` adds 380 rows of the same paper below the desktop relief's bottom edge (1086×1308 → 1086×1688). The frame stays just below the beans.
+  - How the new paper is made:
+    - Each column starts out the same as the original last row, then eases within about 10 rows into an even paper tone.
+    - The grain is patched together from the blank paper between the beans and the frame.
+    - The outermost 8 columns are darkened by the image edge, so I replaced them with a normal paper tone (otherwise a dark line would run all the way down).
+    - The side paper is extended the same way, and normal / mask / height are filled with flat values.
+  - The page's height-dependent numbers (crest, proportions, lid dimming) are converted to 1688. `pipeline/build.sh` runs this step after the trim, and `tools/apply_mask.py` adds the matching blank rows when it imports a mask.
+  - Tested locally at 1440×900 (page height 1418 → 1830 px) and on a 390×844 phone: no page errors, phone unchanged. Screenshot: `docs/v42_canvas_longer.jpg`. Site published as v42, tuner as v17.
