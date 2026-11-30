@@ -240,3 +240,11 @@
     - lid dimming uv: centre 0.514, half-width 0.1863
   - **Phone**: unchanged.
   - **Test**: local check at 1440×900 (page height 3307) and 390×844, no errors. Hover over the knight and the beans lines up with the gold. Screenshot `docs/v51_main_frame_wider.jpg`. Site published as v51, tuner as v26.
+- **v52**: 落合 asked to remove the shadows on both sides behind the figures.
+  - **What was left**: v45's shadow lifting had missed a grey band 15–20 px wide along the outer sides of the knight and the goddess, 10–15 levels darker than the paper. Back then the old frame lines sat right beside it and threw off the measurement.
+  - **Change**: `widen_frame.py` gained a shadow-lifting pass. It runs after the old frame is painted out and before the new frame goes on.
+    - Same method as `unshadow.py`: a 15 px median measures the paper's broad light, and the brightest paper within about 100 px stands for clean paper.
+    - Darker paper is brightened by multiplication, at most ×1.35; the grain is kept.
+    - Figures and beans are not touched.
+    - This run: largest gain 1.17, over 5.8% of the frame.
+  - **Test**: local check at 1440×900 and 390×844, no errors; phone unchanged. Screenshot `docs/v52_no_side_shadows.jpg`. Site published as v52, tuner as v27.

@@ -47,6 +47,23 @@ if __name__ == '__main__':
     soft = cv2.GaussianBlur(hole.astype(np.float32), (0, 0), 2.0)[..., None] * paper
     base = base * (1 - soft) + (tone + grain) * soft
 
+    # the grey left along the figures' outer sides (落合 2026-11-30: "人物身后两侧这个阴影给我去掉"): with the frame lines gone,
+    # the paper's broad light is measured again (median, so the carved arch is ignored), compared with the clean light
+    # nearby, and darker paper lifted multiplicatively (grain kept). Figures and beans untouched.
+    from scipy import ndimage as nd
+    L = base[:HF].mean(2); pap = keep[:HF, :, 0] < 0.5
+    idx = nd.distance_transform_edt(~pap, return_distances=False, return_indices=True)
+    Lp = L[tuple(idx)]
+    broad = cv2.GaussianBlur(nd.median_filter(Lp, size=15), (0, 0), 1.5)
+    clean = cv2.GaussianBlur(nd.maximum_filter(broad, size=101), (0, 0), 30)
+    gain = np.clip(clean / np.maximum(broad, 1), 1.0, 1.35)
+    gain = cv2.GaussianBlur(np.where(pap, gain, 1.0).astype(np.float32), (0, 0), 1.5)
+    gain = np.where(pap, gain, 1.0)[..., None] * paper[:HF] + (1 - paper[:HF])
+    lifted = base[:HF] * gain
+    cap = (clean + (L - broad).clip(0, None) + 2)[..., None]
+    base[:HF] = np.minimum(lifted, np.maximum(cap, base[:HF]))
+    print('shadow lift: max gain', round(float(gain.max()), 2), 'area', round(float((gain > 1.02).mean()), 3))
+
     wide = np.concatenate([wl[:, -D:], base, wr[:, :D]], 1)
     pw = np.pad(paper, ((0, 0), (D, D), (0, 0)), constant_values=1)
     r_new = frame_ratio(W1, HF)[..., None]
