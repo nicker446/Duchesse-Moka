@@ -6,7 +6,7 @@ import pathlib, sys, numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter, gaussian_filter1d
 root = pathlib.Path(__file__).resolve().parent.parent
-H0, EXTRA = 1308, 1210
+H0, EXTRA = 1308, 1742
 H1 = H0 + EXTRA
 ref = np.asarray(Image.open(root / 'site/base.jpg').convert('RGB')).astype(np.float32)
 assert ref.shape[0] in (H0, H1), ref.shape

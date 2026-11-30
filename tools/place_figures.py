@@ -95,11 +95,85 @@ def place(name, slot, beans, base, mask, normal, over=1.0):
     normal[sl] = np.clip(n0 * (1 - al[..., None]) + enc * al[..., None], 0, 255)
     print(f'{name}: {w}x{h} at ({px},{py}) in {slot}')
 
+# ---------- v49 (落合's second sketch, assets/figures/layout_sketch2_2026-11-30.jpg) ----------
+# Each figure in its own frame, the same frame as the main relief (its corners and edges, 9-sliced): a landscape frame on top,
+# two portrait frames side by side, a landscape frame below. Every figure at the same scale: the same head height (crown to chin).
+HEAD = 62                                                    # head height in relief pixels, for everyone
+HEADS = {'apollo': 144, 'urn_goddess': 166, 'dionysus': 166, 'athena': 176}   # head height in each picture: twice its eye-to-chin (hair, helmet and leaves left out)
+PAD = 58                                                     # from the frame piece's outer edge to the figure
+TOP0, LEFT0, ROW_W = 1276, 14, 1058                          # where the stack starts and how wide it is
+PANELS = [   # name, which row, which side ('full', 'left', 'right')
+    ('apollo', 0, 'full'),
+    ('dionysus', 1, 'left'), ('urn_goddess', 1, 'right'),
+    ('athena', 2, 'full'),
+]
+
+def figure(name):
+    a = np.asarray(Image.open(root / 'assets/figures' / f'{name}.webp').convert('RGBA')).astype(np.float32) / 255
+    ys, xs = np.where(a[..., 3] > 0.03)
+    a = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    s = HEAD / HEADS[name]
+    w, h = round(a.shape[1] * s), round(a.shape[0] * s)
+    pm = cv2.resize(np.dstack([a[..., :3] * a[..., 3:], a[..., 3:]]), (w, h), interpolation=cv2.INTER_AREA)
+    al = np.clip(pm[..., 3], 0, 1); rgb = pm[..., :3] / np.maximum(al[..., None], 1e-4)
+    lum = rgb.mean(2); white = np.percentile(lum[al > .9], 97)
+    return al, np.clip(lum / white, 0, 1.15)
+
+def frame_ratio(w, h):
+    """The main relief's frame, any size: corners as they are, edges tiled between them (cross-faded), 1.0 elsewhere."""
+    P = np.load(root / 'assets/frame/frame_pieces.npz'); C = 120
+    r = np.ones((h, w), np.float32)
+    def tile_h(strip, n):          # repeat a C x 40 strip to n columns, cross-fading 10 px at each join
+        out = np.zeros((strip.shape[0], n), np.float32); wt = np.zeros(n, np.float32)
+        ramp = np.ones(strip.shape[1], np.float32); ramp[:10] = np.linspace(0, 1, 10); ramp[-10:] = np.linspace(1, 0, 10)
+        for x in range(-10, n, strip.shape[1] - 10):
+            a, b = max(x, 0), min(x + strip.shape[1], n)
+            out[:, a:b] += strip[:, a - x:b - x] * ramp[a - x:b - x]; wt[a:b] += ramp[a - x:b - x]
+        return out / np.maximum(wt, 1e-6)
+    r[:C, C:w - C] = tile_h(P['top'], w - 2 * C)
+    r[h - C:, C:w - C] = tile_h(P['bottom'], w - 2 * C)
+    r[C:h - C, :C] = tile_h(P['left'].T, h - 2 * C).T
+    r[C:h - C, w - C:] = tile_h(P['right'].T, h - 2 * C).T
+    r[:C, :C] = P['tl']; r[:C, w - C:] = P['tr']; r[h - C:, :C] = P['bl']; r[h - C:, w - C:] = P['br']
+    r[:4, :] = r[-4:, :] = 1; r[:, :4] = r[:, -4:] = 1        # the source picture's own dark rim
+    r = np.clip(r, 0.7, 1.15)
+    band = cv2.dilate((np.abs(cv2.GaussianBlur(r, (0, 0), 1.0) - 1) > 0.018).astype(np.uint8), np.ones((5, 5), np.uint8))
+    band = cv2.GaussianBlur(band.astype(np.float32), (0, 0), 1.5)
+    return 1 + (r - 1) * band                                   # plain paper stays exactly as the page has it
+
+def layout():
+    figs = {n: figure(n) for n, *_ in PANELS}
+    rows = {}
+    for n, row, side in PANELS:
+        al = figs[n][0]; rows.setdefault(row, []).append((n, side, al.shape[1], al.shape[0]))
+    boxes, y = {}, TOP0
+    half = ROW_W // 2
+    for row in sorted(rows):
+        hh = max(h for *_, h in rows[row]) + 2 * PAD + 6
+        for n, side, w, h in rows[row]:
+            x0, bw = (LEFT0, ROW_W) if side == 'full' else ((LEFT0, half) if side == 'left' else (LEFT0 + half, ROW_W - half))
+            boxes[n] = (x0, y, bw, hh)
+        y += hh
+    return figs, boxes, y
+
+def compose(base):
+    figs, boxes, bottom = layout()
+    for n, (x0, y0, bw, bh) in boxes.items():
+        sl = (slice(y0, y0 + bh), slice(x0, x0 + bw))
+        base[sl] = np.clip(base[sl].astype(np.float32) * frame_ratio(bw, bh)[..., None], 0, 255)
+        al, shade = figs[n]; h, w = al.shape
+        px = x0 + (bw - w) // 2
+        py = y0 + bh - PAD - 3 - h                                  # standing on the same line inside each row's frames
+        fs = (slice(py, py + h), slice(px, px + w))
+        paper = base[fs].astype(np.float32)
+        base[fs] = np.clip(paper * (1 - al[..., None]) + paper * shade[..., None] * al[..., None], 0, 255)
+        print(f'{n}: {w}x{h} at ({px},{py}); frame {bw}x{bh} at ({x0},{y0})')
+    print('stack ends at row', bottom)
+    return bottom
+
 if __name__ == '__main__':
-    paths = {k: root / 'site' / f'{k}.jpg' for k in ('base', 'mask', 'normal')}
-    maps = {k: cv2.imread(str(p), cv2.IMREAD_COLOR) for k, p in paths.items()}
-    assert maps['base'].shape[0] >= BY + BH, maps['base'].shape
-    for name, slot, beans, *over in FIGURES:
-        place(name, slot, beans, maps['base'], maps['mask'], maps['normal'], over[0] if over else 1.0)
-    for k, p in paths.items():
-        cv2.imwrite(str(p), maps[k], [cv2.IMWRITE_JPEG_QUALITY, 92, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444])
+    p = root / 'site' / 'base.jpg'
+    base = cv2.imread(str(p), cv2.IMREAD_COLOR)
+    bottom = compose(base)
+    assert base.shape[0] >= bottom + 60, (base.shape, bottom)
+    cv2.imwrite(str(p), base, [cv2.IMWRITE_JPEG_QUALITY, 92, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444])

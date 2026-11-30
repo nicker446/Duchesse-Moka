@@ -205,3 +205,17 @@
     - Athena (448, 1994), height 320
   - In the first draft, the hem of Apollo's robe touched the grape leaves on Dionysus's head, so I moved Dionysus down and enlarged Athena and shifted her left.
   - Tested locally at 1440×900 and 390×844 phone, no errors. Screenshot `docs/v48_figures_composed.jpg`. Site published as v48, tuner v23.
+- **v49**: Luohe pointed out that the figures weren't to the same scale and sent a new sketch, `assets/figures/layout_sketch2_2026-11-30.jpg`: each figure in its own frame, using the same frame as the main relief. One landscape frame on top, two portrait frames side by side in the middle, one landscape frame at the bottom.
+  - **Frames**: the main relief's own frame is cut into 9 pieces (four corners plus four edge strips, stored as light/shade ratios relative to the paper in `assets/frame/frame_pieces.npz`). The four corners are used as-is; the edges are repeated and cross-faded. The look and the light direction match the main relief's frame exactly. The outermost 4 px of the source image are dark at the edge and are excluded.
+  - **Same scale**: all figures are scaled to the same head height (62 relief px).
+    - My first head measurement (crown to chin) was off: Dionysus's leafy crown and the urn goddess's full hair distorted it. Dionysus came out too big and Athena too small.
+    - I re-measured from eye to chin and doubled it: Apollo 144, urn goddess 166, Dionysus 166, Athena 176.
+    - Now Dionysus and the urn goddess are about the same height (537 vs 558).
+  - **Arrangement**:
+    - Top: Apollo.
+    - Middle: Dionysus on the left, urn goddess on the right, standing on the same baseline.
+    - Bottom: Athena.
+    - The whole group is almost as wide as the main frame (x 14–1072) and starts just below the main frame (row 1276).
+    - The frames end at row 2904; the canvas was extended to 3050 rows (`extend_relief.py` EXTRA 1742), and the page's height-dependent values were converted to 3050.
+  - **Code**: `tools/place_figures.py` has switched to this frame layout. The earlier pinwheel slots and `PLACE` are kept for reference but no longer used. Still no hover metal.
+  - **Test**: local check at 1440×900 (page height 3307 px) and 390×844 phone, no errors, phone unchanged. Screenshot `docs/v49_framed_same_scale.jpg`. Site published as v49, tuner as v24.
