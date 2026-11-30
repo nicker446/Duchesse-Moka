@@ -248,3 +248,26 @@
     - Figures and beans are not touched.
     - This run: largest gain 1.17, over 5.8% of the frame.
   - **Test**: local check at 1440×900 and 390×844, no errors; phone unchanged. Screenshot `docs/v52_no_side_shadows.jpg`. Site published as v52, tuner as v27.
+- **Choose page v1** (separate artifact https://claude.ai/artifact/K9aU1svdkcm34qdnriBS8o; the homepage is unchanged): 落合's request:
+  - Clicking the gold letters turns the beans gold, spreading like ink.
+  - At the same time the page glides down to the spot in their screenshot.
+  - The cards (the four figure panels) then appear in a refined way.
+  - They asked for 4 schemes to choose from.
+  - **Shared sequence**:
+    - **Ink gold**: at the click, the beans (mask G) turn gold, spreading outward from the middle of the pile. Each frame, a reveal radius grows (fast at first, then slower, 3 s in all). The edge is warped by two layers of noise so it doesn't spread as a circle, and the front runs a shade darker, like wet ink. Gold beans stay gold and keep their own light from above the chest. The pointer still lights them on hover.
+    - **Glide down**: starts 0.75 s after the click and takes 2.6 s (ease in and out). It stops with the Apollo panel's top 14 px below the top of the screen. Turning the mouse wheel stops it.
+    - **Panels**: hidden until they appear. Apollo starts at 2.35 s, the two middle panels at 2.8 s and 3.05 s. Athena waits until it is scrolled into view. Without a click, panels also appear when scrolled to by hand.
+  - **Four schemes**, switched from the bar at the bottom left (A–D); "replay" goes back to the top and plays again:
+    - **A, light sweep** (1.7 s): a band of warm, raking light crosses each panel diagonally, and the carving is there behind it. Edges facing the light catch a bright line, worked out from the carving's own light and shade.
+    - **B, draw the frame, then rise** (2.3 s): the frame draws itself from the top middle down both sides to the bottom. Then the figure comes up out of the paper, going from 5% larger and soft to exact size and sharp.
+    - **C, ink bloom** (2.1 s): the carving spreads out from the middle of each figure, with a noise-warped edge. A faint, damp, warm ink tone runs along the edge on the carving and barely touches the paper. A first version used a gold wash, which left yellow rings on the blank paper and looked cheap.
+    - **D, card flip** (1.25 s): each panel is a card showing only its frame. It lifts, turns over to reveal the figure and settles back. Its soft shadow on the wall narrows with the card as it turns. The first version's shadow was too dark and showed as two grey blocks while the card was edge-on.
+  - **Files**:
+    - `tools/make_card_assets.py`: blank paper, frames-only paper, and the front/back of each card, plus `cards/rects.json`.
+    - `tools/make_choose_page.py`: builds `site/choose.html` from `index.html`, so homepage changes carry over.
+  - **Test**:
+    - Each scheme was screenshotted against the page's own clock (`DM_SEQ.t`). The test browser renders slowly, so wall-clock timings are not reliable.
+    - The glide ends at scrollY 1370, which matches the target.
+    - Scrolling by hand without a click also brings the panels in. Phone 390×844 is unchanged, with no errors.
+    - The only 404 is the local server's favicon.
+    - Screenshot: `docs/v53_choose_four_schemes.jpg`.
