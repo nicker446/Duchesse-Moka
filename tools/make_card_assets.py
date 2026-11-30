@@ -34,3 +34,28 @@ for n, (x0, y0, bw, bh) in boxes.items():
                 'pct': [round(100 * x0 / W, 4), round(100 * y0 / H, 4), round(100 * bw / W, 4), round(100 * bh / H, 4)]}
 (S / 'cards' / 'rects.json').write_text(json.dumps({'W': W, 'H': H, 'panels': rects}, indent=1))
 print(json.dumps(rects))
+
+# ---------- site/cardfx.jpg: what the effects need to know about the panels ----------
+#   R  carving: figure or frame (0..1)        G  height of the carving (0..1), for light that moves over it
+#   B  figure only (its silhouette)
+from scipy import ndimage as nd
+carve = np.zeros((H, W), np.float32); height = np.zeros((H, W), np.float32); figm = np.zeros((H, W), np.float32)
+for n, (x0, y0, bw, bh) in boxes.items():
+    a, b = max(x0, 0), min(x0 + bw, W)
+    r = pf.frame_ratio(bw, bh)[:, a - x0:b - x0]
+    fr = np.clip(np.abs(cv2.GaussianBlur(r, (0, 0), 1.0) - 1) * 14, 0, 1)                 # the frame's mouldings
+    carve[y0:y0 + bh, a:b] = np.maximum(carve[y0:y0 + bh, a:b], fr)
+    height[y0:y0 + bh, a:b] = np.maximum(height[y0:y0 + bh, a:b], cv2.GaussianBlur(fr, (0, 0), 1.6) * 0.45)
+    al, shade = figs[n]; h, w = al.shape
+    fx, fy = x0 + (bw - w) // 2, y0 + bh - pf.PAD - 3 - h
+    inside = al > 0.5
+    dist = nd.distance_transform_edt(inside)
+    dome = np.sqrt(dist / max(dist.max(), 1))                                                 # rounded body, highest in the middle
+    detail = cv2.GaussianBlur(shade, (0, 0), 1.2) - cv2.GaussianBlur(shade, (0, 0), 7)          # folds and features
+    hf = np.clip(0.72 * dome + 0.9 * detail * inside + 0.12 * al, 0, 1)
+    hf = cv2.GaussianBlur(hf.astype(np.float32), (0, 0), 1.0) * al
+    sl = (slice(fy, fy + h), slice(fx, fx + w))
+    height[sl] = np.maximum(height[sl], hf); carve[sl] = np.maximum(carve[sl], al); figm[sl] = np.maximum(figm[sl], al)
+fxmap = np.dstack([figm, height, carve])                                                         # cv2 writes BGR
+cv2.imwrite(str(S / 'cardfx.jpg'), np.clip(fxmap * 255 + .5, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 95, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444])
+print('cardfx.jpg written')

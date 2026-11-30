@@ -271,3 +271,34 @@
     - Scrolling by hand without a click also brings the panels in. Phone 390×844 is unchanged, with no errors.
     - The only 404 is the local server's favicon.
     - Screenshot: `docs/v53_choose_four_schemes.jpg`.
+- **Choose page v2** (same artifact https://claude.ai/artifact/K9aU1svdkcm34qdnriBS8o). 落合 said v1 looked cheap, dead and rough: things just popped up. The four effects stay the same; the technique underneath was rebuilt.
+  - **Why v1 looked dead**: all four schemes cross-faded between a blank picture and a finished one, with no material or light in between. The ink was a circle with noise on its edge.
+  - **Ink is now simulated**: a reaction-diffusion field runs on the GPU (Fisher-KPP: diffusion plus logistic growth), half-float where supported.
+    - A curl-noise flow field advects it, so it swirls slightly.
+    - Take-up varies with noise, so the edge fingers out like ink on rice paper.
+    - It grows quickly through what can absorb it (the beans, or the carving in scheme C) and slowly over bare paper.
+    - It runs at a fixed 180 steps per second, independent of frame rate.
+    - Beans: the front is darker and wet, then turns gold. The pile fills in about 1.6 s.
+  - **Relief can be relit**: new `site/cardfx.jpg` (R = carving, G = height, B = figure silhouette).
+    - Height = the distance field inside the silhouette (rounded body) plus a high-pass of the figure's light and shade (folds). Normals come from the height.
+    - A, B and C blend in log space (`plain × S^w`), so depth grows instead of fading in. They end exactly on the baked picture.
+  - **A, light sweep**: a low lamp travels diagonally across. Shadows on the carving swing with it and edges facing the light catch a gleam; the light spill touches only the carving. The v1 glow lit the whole rectangle and looked like a white box.
+  - **B, frame then rise**: a small point of light traces the moulding from the top middle, and the frame appears behind it. The figure then rises out of the paper highest parts first, like a cast coming out of plaster, with a moving light and a faint rim at the plaster line. The figure's soft edge now waits for the figure, so no ghost outline shows first.
+  - **C, ink bloom**: the same ink simulation drips into the centre of each figure, soaks along the folds and crosses to the frame. The wet tone appears only on the carving; in v1 it also left brown marbled streaks on the paper.
+  - **D, card flip**: each card is now a real card drawn in WebGL, replacing the CSS flip.
+    - It has perspective and flexes as it turns.
+    - It carries its own diffuse light and a satin gleam that sweeps across it as it turns.
+    - Its soft shadow on the wall (a signed-distance box) follows its height and narrows with its angle.
+    - On landing it settles with a slight overshoot.
+  - **Rhythm**:
+    - On click, the crest presses in and springs back.
+    - The glide starts at 0.9 s and lasts 2.9 s (smootherstep, no jolt at either end).
+    - Panels start at 3.0, 3.45 and 3.7 s.
+    - Each scheme now runs 2.1–4.4 s per panel, longer than before.
+  - **Test**:
+    - Every scheme was screenshotted against the page clock.
+    - The glide ends at scrollY 1370.
+    - Scrolling by hand without a click also brings the panels in.
+    - Phone unchanged, no errors.
+    - The only 404 is the local server's favicon.
+    - Screenshot: `docs/v54_choose_v2.jpg`.
