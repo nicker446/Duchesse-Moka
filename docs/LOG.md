@@ -166,3 +166,18 @@
   - 流水线顺序：去影子要在生成两侧纸面之前做，这样两侧的纸能和提亮后的浮雕边缘对上。之后照旧裁剪外框、延长画布、修补角落。
   - 本地 1440×900 和手机 390×844 测过，没有报错，手机版不变（手机用的是另一张图，没有去影子）。前后对比：`docs/v45_no_shadows_before_after.jpg`（左为原图，右为去影子后），局部：`docs/v45_no_shadows_zoom.jpg`。网站发布为 v45，调色台 v20。
   - 想恢复影子：删掉 `pipeline/build.sh` 里的 unshadow 那一行重建，或者回到 v44。
+- **v46**: Luohe drew a layout for the blank paper below the frame and sent the first figure, Apollo.
+  - The sketch is in `assets/figures/layout_sketch_2026-11-30.jpg` and the figure in `assets/figures/apollo.webp`.
+  - Layout: four rectangles interlocking like a pinwheel, no frame around each one:
+    - Top-left: landscape. Top-right: portrait. Bottom-right: landscape. Bottom-left: portrait.
+    - They leave a small square gap in the middle.
+    - The whole block is about as wide as the inside of the frame (relief x 118–968) and starts at row 1350 (just below the frame), 780 rows tall.
+    - The slots are in `SLOTS` in `tools/place_figures.py`, and the outline sketch is in `docs/v46_layout_slots.jpg`.
+  - Apollo goes in the top-left landscape slot, scaled to fit without stretching (426×244 relief pixels, about 460 px wide on a 1440 screen).
+  - Approach (`tools/place_figures.py`):
+    - Only his brightness is multiplied onto the paper underneath. His image runs cool, and with full colour he came out blue-grey; using brightness only keeps him the same warm plaster as the paper.
+    - His silhouette is added to the mask's R channel, so he turns bronze on hover like the figures above.
+    - The four beans by his hand are picked out separately and written to G (bean gold).
+    - A normal map is derived from his shading, so the light follows the mouse.
+  - `pipeline/build.sh` runs this step last. To add the other three figures later, just add a line to `FIGURES`.
+  - Tested locally at 1440×900 (still and hover) and on a 390×844 phone: no errors, phone unchanged. Screenshot: `docs/v46_apollo_placed.jpg`. Site published as v46, tuner as v21.
