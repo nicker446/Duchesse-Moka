@@ -557,3 +557,16 @@
     - Afterwards the beans' gold and Apollo's gold work as before; replay returns to the opening.
     - Phone unchanged; no page errors.
     - Screenshot `docs/v67_opening_rub_out.jpg`. Site published as choose v17.
+- **Choose page v18**: 落合's feedback on v17: the opening felt like an eraser. They want the hover light from the start (the light over the armour) to bring the relief out bit by bit, as if light falls on it, and the relief should rise the way the panels do, which it didn't.
+  - **Light, not an eraser**: a GPU field like the hover trail's replaces the quarter-size canvas of round dabs. It is drawn along the pointer's path with the trail's breathing, noise-warped edge (brush 0.042), adds 0.1 a frame under the light, and is kept.
+  - **The rise follows the light**: a second channel eases towards it over a second or two (half-float, or a minimum step in 8-bit).
+  - **The panels' rise**: the plaster level sinks with the rise (highest parts first), with the same faint warm rim at the plaster line.
+  - **Pointer as a lamp**: while a spot rises it is lit from the pointer (from the relief's normals), and settles to its own light once risen.
+  - **Hover bronze**: the hover trail runs during the opening again, shown only on what has already risen, so the light's metal sheen passes over the carving as it comes out.
+  - **End of the opening**: a grid of where the light has passed (radius ≈ 88 px) is checked against the figures and the chest on the first screen. Past 80% the rest rises the same way, over about three seconds, then scrolling is released.
+  - **Test**:
+    - One slow pass over the knight: he comes up faintly with the light's sheen, then keeps rising over the next 1–2 s.
+    - A second pass makes him clearer.
+    - Sweeping the screen ends the opening and the whole relief rises.
+    - No page errors.
+    - Screenshot `docs/v68_opening_light_raises.jpg`. Site published as choose v18.
