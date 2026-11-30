@@ -134,6 +134,93 @@ INK_FRAG = r'''
     }
 '''
 
+# molten gold on the wall: r = liquid, g = set gold, b = haze, a = heat. Half the relief's resolution.
+#   it is poured where the order map says the gold is arriving (mostly along the parts' upper edges), runs down the wall
+#   inside the gilded parts only, pools at their lower edges, cools and sets (keeping its shape); leaving, it melts from where
+#   the order map says, runs down and drips off the parts' lower edges. Hot, moving gold breathes a warm haze that drifts off
+#   on a slow turbulent flow and fades, like smoke or ink in water.
+GOLD_SIM = r"""
+    precision highp float;
+    varying vec2 vUv;
+    uniform sampler2D uPrev, uMask, uPaint, uGold;
+    uniform vec2 uLvl[5];
+    uniform vec4 uRect[4];
+    uniform float uProg[4];
+    uniform vec2 uTexel;
+    uniform float uTime, uAspect, uPaintH, uH;
+    ${noise}
+    float partAt(vec2 uv) {
+      float row = (1.0 - uv.y) * uH;
+      if (row < 1276.0) return smoothstep(0.3, 0.7, texture2D(uMask, uv).g);
+      float p = texture2D(uPaint, vec2(uv.x, 1.0 - (row - 1276.0) / uPaintH)).a;
+      for (int i = 0; i < 4; i++) {
+        vec4 Rc = uRect[i];
+        if (uv.x >= Rc.x && uv.x <= Rc.z && uv.y >= Rc.y && uv.y <= Rc.w) p *= smoothstep(0.55, 0.95, uProg[i]);
+      }
+      return p;
+    }
+    vec2 curl(vec2 p) {
+      float e = 0.03;
+      return vec2(fbm(p + vec2(0.0, e)) - fbm(p - vec2(0.0, e)), -(fbm(p + vec2(e, 0.0)) - fbm(p - vec2(e, 0.0)))) / (2.0 * e);
+    }
+    void main() {
+      vec2 dx = vec2(uTexel.x, 0.0), dy = vec2(0.0, uTexel.y);
+      vec4 c = texture2D(uPrev, vUv);
+      vec4 cL = texture2D(uPrev, vUv - dx), cR = texture2D(uPrev, vUv + dx), cU = texture2D(uPrev, vUv + dy), cD = texture2D(uPrev, vUv - dy);
+      float m = step(0.5, partAt(vUv));
+      float mL = step(0.5, partAt(vUv - dx)), mR = step(0.5, partAt(vUv + dx)), mU = step(0.5, partAt(vUv + dy)), mD = step(0.5, partAt(vUv - dy));
+      // liquid runs to lower ground: its own level on the set gold, and the wall's slope downwards
+      const float G = 0.06;
+      float ph = c.r + c.g;
+      float pL = cL.r + cL.g, pR = cR.r + cR.g, pU = cU.r + cU.g + G, pD = cD.r + cD.g - G;
+      const float k = 0.18;
+      float oL = k * c.r * clamp((ph - pL) * 2.0, 0.0, 1.0) * mL, iL = k * cL.r * clamp((pL - ph) * 2.0, 0.0, 1.0) * mL;
+      float oR = k * c.r * clamp((ph - pR) * 2.0, 0.0, 1.0) * mR, iR = k * cR.r * clamp((pR - ph) * 2.0, 0.0, 1.0) * mR;
+      float oU = k * c.r * clamp((ph - pU) * 2.0, 0.0, 1.0) * mU, iU = k * cU.r * clamp((pU - ph) * 2.0, 0.0, 1.0) * mU;
+      float oD = k * c.r * clamp((ph - pD) * 2.0, 0.0, 1.0) * mD, iD = k * cD.r * clamp((pD - ph) * 2.0, 0.0, 1.0) * mD;
+      float stay = c.r - (oL + oR + oU + oD);
+      float inflow = iL + iR + iU + iD;
+      float h = (stay + inflow) * m;
+      float heat = h > 1e-5 ? (c.a * stay + cL.a * iL + cR.a * iR + cU.a * iU + cD.a * iD) / max(stay + inflow, 1e-5) : 0.0;
+      float sg = c.g * m;
+      // a touch of surface tension: neighbours even out, so no checkerboard ripples
+      float nn = 1.0 + mL + mR + mU + mD;
+      h = mix(h, (h + cL.r * mL + cR.r * mR + cU.r * mU + cD.r * mD) / nn, 0.18 * m);
+      sg = mix(sg, (sg + cL.g * mL + cR.g * mR + cU.g * mU + cD.g * mD) / nn, 0.06 * m);
+      // which station, and is it filling or emptying
+      float row = (1.0 - vUv.y) * uH;
+      vec2 lv = row < 1276.0 ? uLvl[1] : row < 1796.0 ? uLvl[2] : row < 2476.0 ? uLvl[3] : uLvl[4];
+      vec3 gd = texture2D(uGold, vUv).rgb;
+      float melt = 0.0;
+      if (lv.y < 0.5) {
+        // pouring: where the order says it is arriving; mostly along the upper edges, so it runs down over the rest
+        float pouring = smoothstep(0.0, 0.05, lv.x * 1.1 - 0.04 - gd.g);
+        float topEdge = m * (1.0 - mU);
+        float room = max(0.34 - (h + sg), 0.0) / 0.34;
+        float inj = pouring * m * (0.010 + 0.06 * topEdge) * room;
+        heat = max(heat, min(inj * 60.0, 1.0) * step(1e-4, inj));
+        h += inj;
+      } else {
+        // melting: where the order says it is leaving; the molten gold runs down and drips off the lower edges
+        float keep = smoothstep(0.0, 0.05, lv.x * 1.1 - 0.04 - gd.b);
+        melt = (1.0 - keep) * min(sg, 0.03);
+        sg -= melt; h += melt * 0.85;
+        heat = max(heat, (1.0 - keep) * 0.8 * step(1e-4, h + sg));
+        h -= h * (0.3 * m * (1.0 - mD) + 0.025 * (1.0 - keep));
+      }
+      heat *= 0.9935;                                                  // cooling
+      float setting = h * 0.006 * (1.0 - heat);                        // cooled liquid sets where it is
+      h -= setting; sg += setting;
+      // the haze: carried on a slow turbulent flow, rising a little, spreading and fading
+      vec2 v = curl(vUv * vec2(uAspect, 1.0) * 5.0 + vec2(uTime * 0.04, -uTime * 0.03));
+      v = v / (1.0 + length(v)) * 0.7 + vec2(0.0, -0.25);
+      vec2 q = vUv - v * uTexel;
+      float hz = texture2D(uPrev, q).b * 0.5 + 0.125 * (texture2D(uPrev, q + dx).b + texture2D(uPrev, q - dx).b + texture2D(uPrev, q + dy).b + texture2D(uPrev, q - dy).b);
+      hz = hz * 0.993 + heat * smoothstep(0.01, 0.15, h) * 0.05 + melt * 2.0;
+      gl_FragColor = vec4(max(h, 0.0), max(sg, 0.0), clamp(hz, 0.0, 1.0), clamp(heat, 0.0, 1.0));
+    }
+"""
+
 # the card for scheme D
 CARD_VERT = r'''
     attribute vec3 position;
@@ -194,7 +281,10 @@ sub('''    uniform sampler2D uBase, uNormal, uMask, uTrail;''', '''    uniform s
     uniform vec2 uLvl[5];        // per station: how full (0..1), and whether it is filling (0) or emptying (1)
     uniform vec2 uExt[5];        // per station: the top and bottom row its gold spans
     uniform sampler2D uPaint;    // where 落合 has painted gold, below the main frame (alpha)
-    uniform float uPaintH, uPaintMode, uPointerOn;''')
+    uniform float uPaintH, uPaintMode, uPointerOn;
+    uniform sampler2D uGoldSim;  // the molten gold: r liquid, g set, b haze, a heat
+    uniform float uSimOn;
+    uniform vec2 uSimTexel;''')
 
 PANEL = r'''      vec3 base = texture2D(uBase, vUv).rgb;
       vec3 panelAdd = vec3(0.0);
@@ -271,7 +361,7 @@ sub('''      vec3 base = texture2D(uBase, vUv).rgb;
 
 sub('''      float reveal = max(trail, rip) * maskV;''', '''      float reveal = max(trail, rip) * maskV * (1.0 - bean);     // the pointer no longer gilds the beans
       // the gold that follows the reader down the page; below the main frame it goes where 落合 paints it
-      float goldOn = 0.0, goldFront = 0.0, lowerG = 0.0;
+      float goldOn = 0.0, goldFront = 0.0, lowerG = 0.0, gPart = 0.0;
       if (uGoldOn > 0.0) {
         float row = (1.0 - vUv.y) * uWH.y;
         vec2 lv = row < 1276.0 ? uLvl[1] : row < 1796.0 ? uLvl[2] : row < 2476.0 ? uLvl[3] : uLvl[4];
@@ -294,7 +384,9 @@ sub('''      float reveal = max(trail, rip) * maskV;''', '''      float reveal =
         goldFront = smoothstep(-0.04, 0.0, e) * (1.0 - smoothstep(0.0, ew, e)) * part;   // the wet edge / the catch of light
         float painting = uPaintMode * lowerG;                               // while painting: everything painted shows
         goldOn = mix(goldOn, part, painting); goldFront *= 1.0 - painting;
-        if (lowerG > 0.5) bean = part;                                      // the figures' gold takes the beans' palette
+        gPart = part;
+        if (uSimOn > 0.5) { goldOn = 0.0; goldFront = 0.0; }               // the molten gold is drawn on its own, below
+        if (lowerG > 0.5) bean = mix(part, 0.0, uSimOn);                    // the figures' gold takes the beans' palette
         reveal = max(reveal, max(goldOn, goldFront * (lowerG > 0.5 ? 0.45 : 0.75)));
       }''')
 sub('''      n = normalize(vec3(n.xy * uBump, n.z));''', '''      n = normalize(vec3(n.xy * uBump, n.z));
@@ -310,8 +402,44 @@ sub('''      vec2 toLight = (uCursor - vUv) * ar;''', '''      // gold keeps its
       vec2 lightAt = mix(uCursor, mix(own, uCursor, nearP), max(goldOn, goldFront) * (1.0 - trail * maskV * (1.0 - bean)));
       vec2 toLight = (lightAt - vUv) * ar;''')
 sub('''                 + cHigh * front * 0.22 * maskV;                 // the wave front catches a bright edge''', '''                 + cHigh * front * 0.22 * maskV                  // the wave front catches a bright edge
-                 + (lowerG > 0.5 ? -ramp * 0.45 : cHigh * 0.8) * goldFront;   // figures: a wet edge; beans: a catch of light as each one turns''')
+                 - ramp * 0.45 * goldFront;                        // the old path's wet edge (used only without the molten gold)''')
 sub('''      vec3 col = mix(base, lit, reveal);''', '''      vec3 col = mix(base, lit, reveal) + panelAdd;
+      // ---- the molten gold: a skin with its own thickness, reflecting a studio around it ----
+      if (uGoldOn > 0.0 && uSimOn > 0.5) {
+        vec4 gs = texture2D(uGoldSim, vUv);
+        float th = gs.r + gs.g;
+        float cov = smoothstep(0.004, 0.06, th) * gPart;
+        if (uPaintMode > 0.5 && lowerG > 0.5) { cov = gPart; th = max(th, 0.14); }
+        if (cov > 0.002) {
+          vec2 sx = vec2(uSimTexel.x * 1.6, 0.0), sy = vec2(0.0, uSimTexel.y * 1.6);   // a little wider: no stair-steps from the half-size field
+          vec4 gl = texture2D(uGoldSim, vUv - sx), gr = texture2D(uGoldSim, vUv + sx), gu = texture2D(uGoldSim, vUv + sy), gdn = texture2D(uGoldSim, vUv - sy);
+          vec2 tg = vec2((gr.r + gr.g) - (gl.r + gl.g), (gu.r + gu.g) - (gdn.r + gdn.g));
+          vec3 nT = normalize(vec3(-tg * 1.8, 1.0));
+          float thick = smoothstep(0.03, 0.3, th);
+          vec3 nb = normalize(mix(n, normalize(n + vec3(nT.xy, 0.0) * 1.2), 0.2 + 0.6 * thick));    // thin: follows the carving; thick: its own swell
+          vec3 Rv = vec3(2.0 * nb.z * nb.x, 2.0 * nb.z * nb.y, 2.0 * nb.z * nb.z - 1.0);
+          float key = exp(-dot(Rv.xy - vec2(-0.42, 0.5), Rv.xy - vec2(-0.42, 0.5)) / 0.07);
+          float strip = exp(-pow((Rv.x - 0.58) / 0.06, 2.0)) * smoothstep(-0.5, 0.5, Rv.y);
+          float sky = smoothstep(-0.6, 0.9, Rv.y);
+          vec3 env = vec3(0.34, 0.27, 0.17) + sky * vec3(0.6, 0.52, 0.4) + key * vec3(1.45, 1.32, 1.08) + strip * vec3(0.7, 0.66, 0.56);   // a bright room: the gold reads warm, not bronze
+          // the pointer is a lamp too, near it
+          vec3 Lp = normalize(vec3((uCursor - vUv) * ar, 0.3));
+          float nhp = max(dot(nb, normalize(Lp + vec3(0.0, 0.0, 1.0))), 0.0);
+          env += vec3(1.0, 0.93, 0.8) * nearP * (pow(nhp, 90.0) * 2.2 + pow(nhp, 10.0) * 0.3);
+          vec3 F0 = vec3(1.0, 0.76, 0.33);
+          float fres = pow(1.0 - clamp(nb.z, 0.0, 1.0), 4.0);
+          vec3 g = F0 * env * (1.0 - fres) + env * fres * 0.9;
+          float ao = clamp(dot(base, vec3(0.333)) / 0.86, 0.35, 1.1);              // the carving's own hollows under a thin coat
+          g *= mix(1.0, ao, (1.0 - thick) * 0.6);
+          float heat = gs.a;                                                       // molten: hotter, brighter, a little orange
+          g += vec3(1.0, 0.42, 0.08) * heat * (0.25 + 0.4 * thick) + vec3(1.0, 0.88, 0.55) * heat * heat * 0.35;
+          g = (1.0 - exp(-g * 1.3)) / (1.0 - exp(-1.3));
+          col = mix(col, g, cov);
+        }
+        // the warm haze drifting off it, in wisps
+        float hz = gs.b * (0.5 + 0.9 * (0.5 + 0.5 * fbm(vUv * ar * 24.0 + vec2(uTime * 0.03, -uTime * 0.06))));
+        col = mix(col, col * vec3(1.02, 0.92, 0.76) + vec3(0.03, 0.015, 0.0), clamp(hz, 0.0, 1.0) * 0.55 * (1.0 - cov));
+      }
       // scheme D: each lifted card's soft shadow on the wall
       for (int i = 0; i < 4; i++) {
         vec4 cd = uCard[i];
@@ -349,7 +477,11 @@ sub('''  let rtB = new THREE.WebGLRenderTarget(TW, TH, rtOpts);''', '''  let rtB
                      : !!(renderer.extensions.get('OES_texture_half_float') && renderer.extensions.get('EXT_color_buffer_half_float'));
   const IW = 360, IH = Math.round(360 / ASPECT);
   const inkOpts = { ...rtOpts, type: halfOK ? THREE.HalfFloatType : THREE.UnsignedByteType };
-  let inkA = new THREE.WebGLRenderTarget(IW, IH, inkOpts), inkB = new THREE.WebGLRenderTarget(IW, IH, inkOpts);''')
+  let inkA = new THREE.WebGLRenderTarget(IW, IH, inkOpts), inkB = new THREE.WebGLRenderTarget(IW, IH, inkOpts);
+  // the molten gold needs fine values (thin films, slow cooling): half-float only; without it the old gold stays
+  const SW = Math.round(@W@ / 2), SH = Math.round(@H@ / 2);
+  const simOpts = { ...rtOpts, type: THREE.HalfFloatType, format: THREE.RGBAFormat };
+  let simA = halfOK && !MOBILE ? new THREE.WebGLRenderTarget(SW, SH, simOpts) : null, simB = simA ? new THREE.WebGLRenderTarget(SW, SH, simOpts) : null;''')
 sub('''  const trailScene = new THREE.Scene(); trailScene.add(new THREE.Mesh(quad, trailMat));''', '''  const trailScene = new THREE.Scene(); trailScene.add(new THREE.Mesh(quad, trailMat));
   const inkMat = new THREE.ShaderMaterial({
     vertexShader: vert, fragmentShader: `''' + INK_FRAG + '''`,
@@ -360,6 +492,15 @@ sub('''  const trailScene = new THREE.Scene(); trailScene.add(new THREE.Mesh(qua
     },
   });
   const inkScene = new THREE.Scene(); inkScene.add(new THREE.Mesh(quad, inkMat));
+  const simMat = new THREE.ShaderMaterial({
+    vertexShader: vert, fragmentShader: `''' + GOLD_SIM + '''`,
+    uniforms: {
+      uPrev: { value: simB ? simB.texture : null }, uMask: { value: tMask }, uPaint: { value: tPaint }, uGold: { value: tGold },
+      uLvl: { value: [] }, uRect: { value: [] }, uProg: { value: [0, 0, 0, 0] },
+      uTexel: { value: new THREE.Vector2(1 / SW, 1 / SH) }, uTime: { value: 0 }, uAspect: { value: ASPECT }, uPaintH: { value: @H@ - 1276 }, uH: { value: @H@ },
+    },
+  });
+  const simScene = new THREE.Scene(); simScene.add(new THREE.Mesh(quad, simMat));
   function clearInk() {
     const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
     renderer.setClearColor(0x000000, 1);
@@ -377,6 +518,7 @@ sub('''      uBeanDeep: { value: new THREE.Color() }, uBeanMid: { value: new THR
       uLvl: {{ value: [0, 1, 2, 3, 4].map(() => new THREE.Vector2(0, 0)) }},
       uExt: {{ value: [[0, 1], [699, 1185], [1276, 1796], [1796, 2476], [2476, {H}]].map(e => new THREE.Vector2(...e)) }},
       uPaint: {{ value: tPaint }}, uPaintH: {{ value: {H} - 1276 }}, uPaintMode: {{ value: 0 }}, uPointerOn: {{ value: 0 }},
+      uGoldSim: {{ value: null }}, uSimOn: {{ value: 0 }}, uSimTexel: {{ value: new THREE.Vector2(1 / Math.round({W} / 2), 1 / Math.round({H} / 2)) }},
       uInkLight: {{ value: new THREE.Vector2({560 / W:.4f}, {1 - 520 / H:.4f}) }},
       uTexB: {{ value: new THREE.Vector2(1 / {W}, 1 / {H}) }}, uWH: {{ value: new THREE.Vector2({W}, {H}) }},
     }},''')
@@ -501,7 +643,7 @@ SEQ = r'''
   const GOLD = @GOLD@;
   const ANCH = GOLD.stations.map(s => s.anchor);
   const sstep = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
-  let goldS = 0, pointerAmt = 0;
+  let goldS = 0, pointerAmt = 0, simUntil = 0, simAcc = 0;
   window.DM_GOLD = { crest: 1 };
   function stepGold(dt) {
     const U = mainMat.uniforms;
@@ -524,7 +666,29 @@ SEQ = r'''
     U.uLvl.value[j].set(1 - sstep(0.0, 0.62, t), 1);                     // leaving: drains from the top
     U.uLvl.value[j + 1].set(sstep(0.3, 1.0, t), 0);                      // arriving: runs in, bean by bean
     window.DM_GOLD.crest = U.uLvl.value[0].x;
-    return goldS !== prev || Math.abs(pointerAmt - pa) > 1e-3;
+    // the molten gold: a fixed 240 steps a second while anything is moving, and a few seconds after, to cool and settle
+    let simming = false;
+    if (simA) {
+      if (!U.uGoldSim.value) {
+        simMat.uniforms.uLvl.value = U.uLvl.value; simMat.uniforms.uRect.value = U.uRect.value; simMat.uniforms.uProg.value = U.uProg.value;
+        U.uSimOn.value = 1;
+      }
+      if (goldS !== prev || SEQ.prog.some(x => x > 0 && x < 1)) simUntil = clockT + 7;
+      if (clockT < simUntil) {
+        simAcc += dt * 240;
+        const n = Math.min(Math.floor(simAcc), 8); simAcc -= n; if (simAcc > 2) simAcc = 0;
+        simMat.uniforms.uTime.value = clockT;
+        for (let k = 0; k < n; k++) {
+          simMat.uniforms.uPrev.value = simB.texture;
+          renderer.setRenderTarget(simA); renderer.render(simScene, camera);
+          [simA, simB] = [simB, simA];
+        }
+        renderer.setRenderTarget(null);
+        simming = true;
+      }
+      U.uGoldSim.value = simB.texture;
+    }
+    return goldS !== prev || Math.abs(pointerAmt - pa) > 1e-3 || simming;
   }
 
   // ---------- painting the gold (落合 paints and erases where the figures below are gilded) ----------

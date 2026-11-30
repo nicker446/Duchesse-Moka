@@ -426,3 +426,34 @@
     - Drain after scrolling on to Apollo: top beans first, the floor beans last, evenly paced.
     - No page errors.
     - Screenshot `docs/v59_beans_one_by_one.jpg`. Site published as choose v9.
+- **Choose page v10**: 落合 said the transition still looked like plastic, with each bean's flash especially bad. They want the gold to look truly three-dimensional and poured on, cast, dripping like an hourglass or wax, with a smoke- or ink-like spread; the panels had the same problem.
+  - **What changed**: no more retuning of a reveal. The gold is now a GPU simulation of molten gold on the wall: a half-float RGBA target at half the relief's resolution (583×1525), 240 steps a second.
+  - **Channels**: r = liquid thickness, g = set gold, b = haze, a = heat.
+  - **Flow**:
+    - Liquid moves to lower ground: its own level plus the set gold, plus the wall's slope downwards (G = 0.06 per texel).
+    - The scheme conserves mass: fluxes to the 4 neighbours, k = 0.18 × h × clamp(2Δ).
+    - It only flows inside the gilded parts (pile and floor beans from mask G; below the frame from 落合's painting, gated by each panel's rise).
+    - Heat travels with the liquid.
+    - A little surface tension (neighbour averaging) keeps it from the checkerboard ripples an early version had.
+  - **Pouring**: where the order map says the gold is arriving, liquid is injected, mostly along the parts' upper edges (0.06 there, 0.01 inside), up to 0.34 thick. It runs down, pools at the lower edges and arrives hot.
+  - **Cooling and setting**: heat falls 0.65% a step. The liquid then sets (0.6% a step × (1 − heat)) into gold that keeps its drips and swells.
+  - **Leaving**: where the order map says the gold is leaving, the set gold melts (hot again), runs down, and drips off the parts' lower edges (30% of the liquid a step there, 2.5% inside).
+  - **Haze**: hot moving liquid and melting breathe a warm haze. A curl-noise flow carries it, rising slightly; it spreads and fades 0.7% a step. It is drawn on the plaster as warm wisps.
+  - **How it looks**:
+    - The skin's normal is the carving's normal, bent by the thickness gradient: thin gold follows the carving, thick gold has its own swell.
+    - It reflects a studio: a large soft key top-left, a strip light on the right, a bright room. F0 (1.0, 0.76, 0.33), plus Fresnel.
+    - Near the pointer, the pointer is a lamp on it.
+    - Under a thin coat the carving's hollows show through (ao from the plaster).
+    - Molten gold glows hotter and a little orange.
+    - The bean flash is gone.
+  - **Fallback**: without half-float targets, the old reveal stays.
+  - **Fixes along the way**:
+    - `active` is a reserved word in GLSL ES 3.
+    - The first studio was too dark, so the gold read as bronze.
+    - The thickness gradient is taken 1.6 texels wide, so no stair-steps from the half-size field.
+  - **Test**:
+    - Pile poured (molten), then set, then melting away top first with drips off the bottom.
+    - Apollo's sun, lyre and beans; the middle row's scales, goblet, urn and headband, with haze.
+    - Click glide still ends at scrollY 1370.
+    - Phone unchanged; no page errors.
+    - Screenshot `docs/v60_molten_gold.jpg`. Site published as choose v10.
