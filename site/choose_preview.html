@@ -260,21 +260,26 @@ body.painting .relief { cursor: none !important; }
         // (highest parts first, a faint rim at the plaster line), lit by the pointer as it rises, then settles to its own light
         float row0 = (1.0 - vUv.y) * uWH.y;
         if (row0 < 1320.0) {
+          // not cut out of the sheet: the surface itself swells. Where the light has passed the carving's depth grows from
+          // nothing to its full depth (its high parts a little ahead), lit for real from its normals: by the pointer's low lamp
+          // where that is near, by the room's light elsewhere; its hollows darken as it deepens; risen, it is the carving as is
           vec3 blank = texture2D(uBlank, vUv).rgb;
-          float pI = texture2D(uRub, vUv).g;
+          vec2 tq = vec2(6.0 / 1166.0, 6.0 / 3050.0);
+          float pI = (texture2D(uRub, vUv).g * 4.0 + texture2D(uRub, vUv + vec2(tq.x, 0.0)).g + texture2D(uRub, vUv - vec2(tq.x, 0.0)).g
+                    + texture2D(uRub, vUv + vec2(0.0, tq.y)).g + texture2D(uRub, vUv - vec2(0.0, tq.y)).g) / 8.0;
           introP = pI;
           float hI = texture2D(uHeight, vUv).r;
-          float lvI = 1.06 - 1.3 * smoothstep(0.0, 0.92, pI);
-          float wI = smoothstep(lvI - 0.04, lvI + 0.3, hI);
-          float rimI = exp(-pow((hI - lvI - 0.02) / 0.03, 2.0)) * wI * (1.0 - smoothstep(0.85, 1.0, pI));
-          vec3 litI = blank * pow(base / max(blank, vec3(0.04)), vec3(wI));
-          vec3 nI = normalize(texture2D(uNormal, vUv).rgb * 2.0 - 1.0);
-          vec3 Lc = normalize(vec3((uCursor - vUv) * vec2(uAspect, 1.0), 0.35));
-          vec3 Lf = normalize(vec3(-0.5, 0.6, 0.65));
-          float swayI = (1.0 - smoothstep(0.6, 1.0, pI)) * uPointerOn;
-          litI *= 1.0 + 0.32 * (dot(nI, Lc) - dot(nI, Lf)) * swayI * wI;
-          base = litI;
-          introAdd = vec3(1.0, 0.92, 0.76) * rimI * 0.04;
+          float dI = clamp(pI * 1.25 - (1.0 - hI) * 0.25, 0.0, 1.0); dI = dI * dI * (3.0 - 2.0 * dI);
+          vec3 nb = texture2D(uNormal, vUv).rgb * 2.0 - 1.0;
+          vec3 nS = normalize(vec3(nb.xy * dI * 1.3, 1.0));
+          vec2 toP = (uCursor - vUv) * vec2(uAspect, 1.0);
+          float lampI = uPointerOn * (1.0 - smoothstep(0.05, 0.45, length(toP)));
+          vec3 Lx = normalize(mix(normalize(vec3(-0.5, 0.6, 0.65)), normalize(vec3(toP, 0.3)), lampI));
+          float shade = 1.0 + 0.85 * (dot(nS, Lx) - Lx.z);
+          float sheen = pow(max(dot(nS, normalize(Lx + vec3(0.0, 0.0, 1.0))), 0.0), 24.0) * 0.12 * lampI * dI;
+          vec3 occl = pow(clamp(base / max(blank, vec3(0.04)), 0.0, 1.2), vec3(0.55 * dI));
+          vec3 relit = blank * shade * occl + vec3(1.0, 0.95, 0.88) * sheen;
+          base = mix(relit, base, smoothstep(0.8, 1.0, pI));
         }
       }
       vec3 panelAdd = vec3(0.0);
@@ -744,8 +749,8 @@ body.painting .relief { cursor: none !important; }
       vec2 a = uPrevCursor * ar, b = uCursor * ar, ab = b - a;
       float h = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
       float d = length(p - (a + ab * h));
-      float stamp = (1.0 - smoothstep(uBrush * 0.3, uBrush, d)) * uOn;
-      float touched = clamp(c.r + stamp * 0.1, 0.0, 1.0);
+      float stamp = (1.0 - smoothstep(uBrush * 0.1, uBrush, d)) * uOn;
+      float touched = clamp(c.r + stamp * 0.07, 0.0, 1.0);
       float goal = max(touched, uAll);
       float step0 = (goal - c.g) * (1.0 - exp(-uDt * 1.2));
       float risen = c.g + (goal > c.g ? max(step0, min(goal - c.g, 0.006)) : step0);
@@ -754,7 +759,7 @@ body.painting .relief { cursor: none !important; }
 `,
     uniforms: {
       uPrev: { value: rubB.texture }, uCursor: { value: new THREE.Vector2(-1, -1) }, uPrevCursor: { value: new THREE.Vector2(-1, -1) },
-      uAspect: { value: ASPECT }, uBrush: { value: 0.042 }, uOn: { value: 0 }, uTime: { value: 0 }, uDt: { value: 0.016 }, uAll: { value: 0 },
+      uAspect: { value: ASPECT }, uBrush: { value: 0.055 }, uOn: { value: 0 }, uTime: { value: 0 }, uDt: { value: 0.016 }, uAll: { value: 0 },
     },
   });
   const rubScene = new THREE.Scene(); rubScene.add(new THREE.Mesh(quad, rubMat));

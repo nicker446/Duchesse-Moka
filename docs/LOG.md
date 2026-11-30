@@ -570,3 +570,12 @@
     - Sweeping the screen ends the opening and the whole relief rises.
     - No page errors.
     - Screenshot `docs/v68_opening_light_raises.jpg`. Site published as choose v18.
+- **Choose page v19**: 落合 said v18 was a little better but still plastic and eraser-like, rough, with no real 3D layering.
+  - **Why**: the opening still cut between the blank sheet and the photograph of the relief by height (`blank × (base / blank)^w`, w a threshold of height). The cut's edge reads as an eraser, and nothing in between has any depth.
+  - **Now the surface swells**: where the light has passed, the carving's depth grows from nothing to full (high parts a little ahead: `d = smoothstep(rise × 1.25 − (1 − h) × 0.25)`).
+    - It is lit for real from the relief's normals scaled by that depth: `n = normalize(n.xy × d × 1.3, 1)`, `shade = 1 + 0.85 × (n·L − L.z)`.
+    - The light is the pointer's low lamp nearby (with a soft sheen), the room's top-left light elsewhere.
+    - Its hollows darken as it deepens (the photograph's shading at power 0.55 × d).
+    - Once risen it is the photograph exactly (blended in over rise 0.8–1).
+  - **The light's field**: broader (brush 0.055), with a softer edge (inner 10%), building up more gently (0.07 a frame). The rise is sampled with a small blur, so its edge is a gentle swell, never a cut.
+  - **Test**: one pass over the knight gives a shallow, lit bas-relief with soft edges. A second later it has deepened (folds, muscles, the shield's spiral). The full sweep ends the opening. No page errors. Screenshot `docs/v69_opening_surface_swells.jpg`. Site published as choose v19.
