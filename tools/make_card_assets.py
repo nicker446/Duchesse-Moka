@@ -59,3 +59,15 @@ for n, (x0, y0, bw, bh) in boxes.items():
 fxmap = np.dstack([figm, height, carve])                                                         # cv2 writes BGR
 cv2.imwrite(str(S / 'cardfx.jpg'), np.clip(fxmap * 255 + .5, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 95, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444])
 print('cardfx.jpg written')
+
+# ---------- site/base_blank.jpg: the opening's blank sheet (落合: only the crest at first; the reader rubs the relief out) ----------
+# the paper with nothing on it at all: the main relief's rows replaced by blank paper from further down, blended into the
+# paper below over 40 rows
+blank = plain.astype(np.float32).copy()
+TOPR = 1320
+blank[:TOPR] = plain[TOPR:2 * TOPR].astype(np.float32)
+for y in range(TOPR - 40, TOPR):
+    a = (y - (TOPR - 40)) / 40
+    blank[y] = plain[TOPR + y].astype(np.float32) * (1 - a) + plain[y].astype(np.float32) * a if y >= 1308 else plain[TOPR + y]
+cv2.imwrite(str(S / 'base_blank.jpg'), np.clip(blank, 0, 255).astype(np.uint8), Q)
+print('base_blank.jpg written')

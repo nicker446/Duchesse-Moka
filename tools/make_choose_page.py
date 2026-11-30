@@ -298,9 +298,25 @@ sub('''    uniform sampler2D uBase, uNormal, uMask, uTrail;''', '''    uniform s
     uniform float uPaintH, uPaintMode, uPointerOn;
     uniform sampler2D uGoldSim;  // the gold's motion: r liquid, g set, b haze, a heat
     uniform float uSimOn;
-    uniform vec2 uSimTexel;''')
+    uniform vec2 uSimTexel;
+    uniform sampler2D uBlank, uRub, uHeight;   // the opening: the blank sheet, where it has been rubbed, the relief's height
+    uniform float uIntroOn, uIntroAll;''')
 
 PANEL = r'''      vec3 base = texture2D(uBase, vUv).rgb;
+      if (uIntroOn > 0.5) {
+        // the opening: the relief comes up out of the blank sheet where the reader's pointer has passed, more each pass,
+        // its highest parts first (like the panels); at the end the rest comes up by itself
+        float row0 = (1.0 - vUv.y) * uWH.y;
+        if (row0 < 1320.0) {
+          vec3 blank = texture2D(uBlank, vUv).rgb;
+          float rr = max(texture2D(uRub, vec2(vUv.x, 1.0 - row0 / 1320.0)).a, uIntroAll);
+          rr = clamp(rr + 0.05 * fbm(vUv * vec2(uAspect, 1.0) * 30.0) * step(0.02, rr), 0.0, 1.0);
+          float hn = texture2D(uHeight, vUv).r;
+          float lvI = 1.06 - 1.3 * rr;
+          float wI = smoothstep(lvI - 0.05, lvI + 0.32, hn) * smoothstep(0.0, 0.12, rr);
+          base = blank * pow(base / max(blank, vec3(0.04)), vec3(wI));
+        }
+      }
       vec3 panelAdd = vec3(0.0);
       vec2 pxy = vec2(vUv.x, 1.0 - vUv.y) * uWH;                         // relief pixels, y down
       for (int i = 0; i < 4; i++) {
@@ -373,7 +389,7 @@ PANEL = r'''      vec3 base = texture2D(uBase, vUv).rgb;
 sub('''      vec3 base = texture2D(uBase, vUv).rgb;
 ''', PANEL)
 
-sub('''      float reveal = max(trail, rip) * maskV;''', '''      float reveal = max(trail, rip) * maskV * (1.0 - bean);     // the pointer no longer gilds the beans
+sub('''      float reveal = max(trail, rip) * maskV;''', '''      float reveal = max(trail, rip) * maskV * (1.0 - bean) * (1.0 - uIntroOn);   // the pointer no longer gilds the beans; no bronze in the opening
       // the gold that follows the reader down the page; below the main frame it goes where 落合 paints it
       float goldOn = 0.0, goldFront = 0.0, lowerG = 0.0, wetLiq = 0.0;
       vec2 wetTilt = vec2(0.0);
@@ -459,13 +475,18 @@ for n in ORDER:
     srcs.append([(fx_ + fw * 0.5) / W, 1 - (fy_ + fh * 0.42) / H])
 sub('''  const tBase = tex('base' + SFX + '.jpg'), tNormal = tex('normal' + SFX + '.jpg'), tMask = tex('mask' + SFX + '.jpg');''',
     '''  const tBase = tex('base' + SFX + '.jpg'), tNormal = tex('normal' + SFX + '.jpg'), tMask = tex('mask' + SFX + '.jpg');
-  const tPlain = MOBILE ? tBase : tex('base_plain.jpg'), tFrames = MOBILE ? tBase : tex('base_frames.jpg'), tFx = MOBILE ? tBase : tex('cardfx.jpg'), tGold = MOBILE ? tBase : tex('gold.png');
+  const tPlain = MOBILE ? tBase : tex('base_plain.jpg'), tFrames = MOBILE ? tBase : tex('base_frames.jpg'), tFx = MOBILE ? tBase : tex('cardfx.jpg'), tGold = MOBILE ? tBase : tex('gold.png'), tBlank = MOBILE ? tBase : tex('base_blank.jpg'), tHeight = MOBILE ? tBase : tex('height.jpg');
   // the gold painting below the main frame: a canvas the page paints into, shown through a texture
   const PAINT_Y0 = 1276, PAINT_W = @W@, PAINT_H = @H@ - 1276;
   const paintCv = document.createElement('canvas'); paintCv.width = PAINT_W; paintCv.height = PAINT_H;
   const pctx = paintCv.getContext('2d', { willReadFrequently: true });
-  const tPaint = new THREE.CanvasTexture(paintCv); tPaint.minFilter = THREE.LinearFilter; tPaint.generateMipmaps = false;''')
-sub('''    if (loaded < 3) return;''', '''    if (loaded < (MOBILE ? 3 : 7)) return;''')
+  const tPaint = new THREE.CanvasTexture(paintCv); tPaint.minFilter = THREE.LinearFilter; tPaint.generateMipmaps = false;
+  // the opening: where the reader has rubbed the relief out of the blank sheet (a quarter size, the top 1320 rows)
+  const RUB_W = Math.round(@W@ / 4), RUB_H = 330;
+  const rubCv = document.createElement('canvas'); rubCv.width = RUB_W; rubCv.height = RUB_H;
+  const rctx = rubCv.getContext('2d', { willReadFrequently: true });
+  const tRub = new THREE.CanvasTexture(rubCv); tRub.minFilter = THREE.LinearFilter; tRub.generateMipmaps = false;''')
+sub('''    if (loaded < 3) return;''', '''    if (loaded < (MOBILE ? 3 : 9)) return;''')
 sub('''  let rtB = new THREE.WebGLRenderTarget(TW, TH, rtOpts);''', '''  let rtB = new THREE.WebGLRenderTarget(TW, TH, rtOpts);
   // the ink field: half-float where the GPU can draw into it (smooth washes), bytes otherwise (the growth never stalls)
   const gl2 = renderer.capabilities.isWebGL2;
@@ -514,6 +535,7 @@ sub('''      uBeanDeep: { value: new THREE.Color() }, uBeanMid: { value: new THR
       uLvl: {{ value: [0, 1, 2, 3, 4].map(() => new THREE.Vector2(0, 0)) }},
       uExt: {{ value: [[0, 1], [699, 1185], [1276, 1796], [1796, 2476], [2476, {H}]].map(e => new THREE.Vector2(...e)) }},
       uPaint: {{ value: tPaint }}, uPaintH: {{ value: {H} - 1276 }}, uPaintMode: {{ value: 0 }}, uPointerOn: {{ value: 0 }},
+      uBlank: {{ value: tBlank }}, uRub: {{ value: tRub }}, uHeight: {{ value: tHeight }}, uIntroOn: {{ value: 0 }}, uIntroAll: {{ value: 0 }},
       uGoldSim: {{ value: null }}, uSimOn: {{ value: 0 }}, uSimTexel: {{ value: new THREE.Vector2(1 / Math.round({W} / 2), 1 / Math.round({H} / 2)) }},
       uInkLight: {{ value: new THREE.Vector2({560 / W:.4f}, {1 - 520 / H:.4f}) }},
       uTexB: {{ value: new THREE.Vector2(1 / {W}, 1 / {H}) }}, uWH: {{ value: new THREE.Vector2({W}, {H}) }},
@@ -633,6 +655,68 @@ SEQ = r'''
     if (busy) dirty = true;
     return busy;
   }
+  // ---------- the opening (落合): only the crest, in the middle of the screen, plaster. A click gilds it and sends it home;
+  // then the reader rubs the relief out of the blank sheet with the pointer; once the figures and the chest have all been
+  // passed over, the rest comes up by itself and the page is as it always was ----------
+  const INTRO = { stage: 'done', flyAtWall: 0, allAt: -1, last: null, checkAt: 0 };
+  window.DM_INTRO = INTRO;
+  let important = null;                                                 // rub-canvas pixels over the figures and the chest
+  if (!MOBILE) {
+    const im = new Image();
+    im.onload = () => {
+      const c = document.createElement('canvas'); c.width = RUB_W; c.height = Math.round(@H@ / 4);
+      const g = c.getContext('2d'); g.drawImage(im, 0, 0, c.width, c.height);
+      const d = g.getImageData(0, 0, RUB_W, RUB_H).data, idx = [];
+      for (let i = 0; i < RUB_W * RUB_H; i++) if (d[i * 4] > 140) idx.push(i);
+      important = idx;
+    };
+    im.src = 'mask.jpg';
+  }
+  function lockScroll(on) { document.documentElement.style.overflow = on ? 'hidden' : ''; if (on) window.scrollTo(0, 0); }
+  function enterIntro() {
+    if (MOBILE || reduceMotion) return;
+    INTRO.stage = 'waiting'; INTRO.allAt = -1; INTRO.last = null;
+    rctx.clearRect(0, 0, RUB_W, RUB_H); tRub.needsUpdate = true;
+    mainMat.uniforms.uIntroOn.value = 1; mainMat.uniforms.uIntroAll.value = 0;
+    lockScroll(true); dirty = true;
+  }
+  INTRO.click = () => { if (INTRO.stage === 'waiting') { INTRO.stage = 'flying'; INTRO.flyAtWall = performance.now(); dirty = true; } };
+  function rubAt(cx, cy) {
+    const r = host.getBoundingClientRect();
+    const x = (cx - r.left) / r.width * RUB_W, y = (cy - r.top) / r.height * @H@ / 4;
+    const a = INTRO.last || [x, y], n = Math.max(1, Math.ceil(Math.hypot(x - a[0], y - a[1]) / 4));
+    for (let i = 1; i <= n; i++) {
+      const qx = a[0] + (x - a[0]) * i / n, qy = a[1] + (y - a[1]) * i / n, rad = 19;
+      const g = rctx.createRadialGradient(qx, qy, 0, qx, qy, rad);
+      g.addColorStop(0, 'rgba(255,255,255,0.10)'); g.addColorStop(0.6, 'rgba(255,255,255,0.06)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      rctx.fillStyle = g; rctx.beginPath(); rctx.arc(qx, qy, rad, 0, Math.PI * 2); rctx.fill();   // a little more each pass
+    }
+    INTRO.last = [x, y]; tRub.needsUpdate = true; dirty = true;
+  }
+  if (!MOBILE) {
+    host.addEventListener('pointermove', e => { if (INTRO.stage === 'rubbing') rubAt(e.clientX, e.clientY); });
+    host.addEventListener('pointerleave', () => { INTRO.last = null; });
+  }
+  function stepIntro() {
+    if (INTRO.stage === 'done') return false;
+    const U = mainMat.uniforms;
+    if (INTRO.stage === 'flying' && performance.now() - INTRO.flyAtWall > 1900) INTRO.stage = 'rubbing';
+    if (INTRO.stage === 'rubbing' && important && important.length && clockT > INTRO.checkAt) {
+      INTRO.checkAt = clockT + 0.25;
+      // only what the reader can reach: the part of the figures and the chest on the first screen (the page is held at the top)
+      const hr = host.getBoundingClientRect(), maxRow = Math.min(RUB_H, Math.floor((innerHeight - hr.top) / hr.height * @H@ / 4));
+      const d = rctx.getImageData(0, 0, RUB_W, RUB_H).data; let got = 0, all = 0;
+      for (const i of important) { if (i >= maxRow * RUB_W) break; all++; if (d[i * 4 + 3] > 110) got++; }
+      if (all && got / all > 0.85) { INTRO.stage = 'finishing'; INTRO.allAt = clockT; }
+    }
+    if (INTRO.stage === 'finishing') {
+      const k = clamp01((clockT - INTRO.allAt) / 2.4);
+      U.uIntroAll.value = k * k * (3 - 2 * k);
+      if (k >= 1) { INTRO.stage = 'done'; U.uIntroOn.value = 0; U.uIntroAll.value = 0; lockScroll(false); }
+    }
+    return true;
+  }
+
   // ---------- the gold that follows the reader ----------
   // where the reader is (top of the screen, in relief rows) -> which station holds the gold (0 crest .. 4 Athena); the gold
   // follows a little behind, like a liquid, and runs back when the reader scrolls up
@@ -745,7 +829,7 @@ SEQ = (SEQ.replace('@NAMES@', json.dumps(ORDER)).replace('@CARD_VERT@', CARD_VER
 sub('''  // ---------- loop ----------''', SEQ + '''
   // ---------- loop ----------''')
 sub('''    prev.copy(cur);
-    cur.lerp(target, 1 - Math.exp(-18 * dt));''', '''    const seqBusy = !MOBILE && (stepGold(dt) | stepSeq(dt));
+    cur.lerp(target, 1 - Math.exp(-18 * dt));''', '''    const seqBusy = !MOBILE && (stepGold(dt) | stepSeq(dt) | stepIntro());
     prev.copy(cur);
     cur.lerp(target, 1 - Math.exp(-18 * dt));''')
 sub('''    const settled = idle && !introRunning && !dirty;''', '''    const settled = idle && !introRunning && !dirty && !seqBusy;''')
@@ -769,7 +853,9 @@ sub('''  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams };''', '''  w
         renderer.setRenderTarget(null); renderer.setClearColor(cc, ca);
       }
       simUntil = clockT + 1; dirty = true;
+      enterIntro();
     });
+    enterIntro();                                                          // the page opens with the crest alone
     addEventListener('keydown', e => {                                     // or Shift+P shows / hides it
       if (e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyP' && !(e.target.closest && e.target.closest('input'))) {
         const c = document.querySelector('.chooser'); c.hidden = !c.hidden; document.body.classList.toggle('has-painter', !c.hidden);
@@ -947,7 +1033,7 @@ sub('''  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams };''', '''  w
 # ---------- crest: a click on the letters starts it, and the crest gives a little under it ----------
 sub('''    host.addEventListener('pointerleave', () => { inHost = false; nearT = 0; hoverT = 0; });''', '''    host.addEventListener('pointerleave', () => { inHost = false; nearT = 0; hoverT = 0; host.classList.remove('crest-hot'); });
     host.addEventListener('pointermove', () => host.classList.toggle('crest-hot', onLetters(px, py)));
-    host.addEventListener('click', e => { track(e); if (onLetters(px, py) && window.DM_SEQ) { pressAt = performance.now(); window.DM_SEQ.begin(); } });''')
+    host.addEventListener('click', e => { track(e); const I = window.DM_INTRO; if (onLetters(px, py) && I && I.stage === 'waiting') { pressAt = performance.now(); I.click(); } });''')
 sub('''    uniform float uGold, uLift, uAspect, uTime, uRest, uTone, uGrain, uSatin, uSparkle;''', '''    uniform float uGold, uLift, uAspect, uTime, uRest, uTone, uGrain, uSatin, uSparkle, uFunnel;''')
 sub('''      vec3 gold = body + mix(gMid, gHigh, 0.6) * (satin * (uSatin + 0.2 * uLift) + rim * 0.45) * uTone + vec3(1.0, 0.94, 0.78) * sparkle;''',
     '''      vec3 gold = body + mix(gMid, gHigh, 0.6) * (satin * (uSatin + 0.2 * max(uLift, uFunnel)) + rim * 0.45) * uTone + vec3(1.0, 0.94, 0.78) * sparkle;''')
@@ -968,12 +1054,28 @@ sub('''      vec3 col = mix(plaster, gold, uGold);''', '''      // the gold the 
 sub('''      uRest: { value: 0.76 }, uTone: { value: 1 }, uGrain: { value: 0.2 }, uSatin: { value: 0.38 }, uSparkle: { value: 0.55 },''',
     '''      uRest: { value: 0.76 }, uTone: { value: 1 }, uGrain: { value: 0.2 }, uSatin: { value: 0.38 }, uSparkle: { value: 0.55 }, uFunnel: { value: 0 },''')
 sub('''    u.uGold.value = gold; u.uLift.value = lift;''', '''    u.uGold.value = gold; u.uLift.value = lift;
-    u.uFunnel.value = window.DM_GOLD ? window.DM_GOLD.crest : 0;''')
+    // the opening: in the middle of the screen, plaster, until clicked; then it turns gold and glides home
+    const I = window.DM_INTRO, stg = I ? I.stage : 'done';
+    let fun = window.DM_GOLD ? window.DM_GOLD.crest : 0;
+    if (stg === 'waiting' || stg === 'flying') {
+      const k = stg === 'waiting' ? 0 : Math.min((now - I.flyAtWall) / 1700, 1), e = k * k * k * (k * (k * 6 - 15) + 10);
+      fun = stg === 'waiting' ? 0 : Math.min(1, k * 1.6);
+      const hr = host.getBoundingClientRect();
+      const dx = innerWidth / 2 - (hr.left + wrap.offsetLeft + wrap.offsetWidth / 2), dy = innerHeight / 2 - (hr.top + wrap.offsetTop + wrap.offsetHeight / 2);
+      wrap.style.transform = `translate(${(dx * (1 - e)).toFixed(1)}px, ${(dy * (1 - e)).toFixed(1)}px) scale(${(1.12 - 0.12 * e).toFixed(4)})`;
+    } else if (wrap.style.transform) wrap.style.transform = '';
+    u.uFunnel.value = fun;''')
+sub('''    gold = ease(gold, hoverT, 6, dt);''', '''    gold = ease(gold, window.DM_INTRO && window.DM_INTRO.stage === 'waiting' ? 0 : hoverT, 6, dt);   // plaster until clicked''')
 sub('''  let inHost = false, px = 0.5, py = 0.5, nearT = 0, hoverT = 0;''', '''  let inHost = false, px = 0.5, py = 0.5, nearT = 0, hoverT = 0, pressAt = -1e9;''')
 sub('''    crest.style.transform = `translateY(${(-CP.lift * lift).toFixed(2)}%) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale(${(1 + CP.grow * lift).toFixed(4)})`;''',
     '''    const pk = Math.min((now - pressAt) / 520, 1), press = pk < 1 ? Math.sin(Math.PI * pk) * Math.exp(-pk * 2.2) : 0;   // pressed in, springs back
     crest.style.transform = `translateY(${(-CP.lift * lift * (1 - press)).toFixed(2)}%) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale(${(1 + CP.grow * lift - 0.05 * press).toFixed(4)})`;''')
 
+sub('''      introRunning = p < 1;
+    }''', '''      introRunning = p < 1;
+    }
+    if (!MOBILE) { mainMat.uniforms.uIntro.value = 2; introRunning = false; }   // on desktop the opening is the crest's''')
+sub('''      u.uSpeed.value = speed; u.uHover.value = hovering ? 1 : 0;''', '''      u.uSpeed.value = speed; u.uHover.value = hovering && (MOBILE || window.DM_INTRO.stage === 'done') ? 1 : 0;   // no bronze trail while rubbing the relief out''')
 src = src.replace('@W@', str(W)).replace('@H@', str(H))
 (S / 'choose.html').write_text(src)
 head = '<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body>'

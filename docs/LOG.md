@@ -528,3 +528,32 @@
     - Down to the bottom and back up: Athena gold at the bottom; Apollo fully gold again at 1290 on the way up; the crest gold at the top.
     - No page errors.
     - Screenshot `docs/v66_gold_at_mid_screen.jpg`. Site published as choose v16.
+- **Choose page v17, a new opening**: 落合's idea:
+  - The click-to-glide goes.
+  - At the start, and on replay, only the crest shows, in the middle of the screen, plaster.
+  - A click turns it gold and it glides slowly home above the chest.
+  - The figures, the chest and the frame then come up the way the panels do, but only where the pointer passes: rubbing a flat surface until a clear plaster relief appears.
+  - Once the pointer has passed over all the figures and the chest, the page goes back to how it is now.
+  - **Blank sheet**: `site/base_blank.jpg`. The main relief's rows (0–1320) are replaced by blank paper from rows 1320–2640 of `base_plain`, blended into the paper below over 40 rows.
+  - **Opening states**:
+    - `waiting`: crest centred on the screen (scale 1.12), plaster; hover lifts it but does not gild it; page held at the top.
+    - A click starts `flying`: the gold comes in over 1.7 s and the crest glides home, eased with smootherstep.
+    - `rubbing`, after 1.9 s:
+      - Each pointer move dabs a soft brush into a quarter-size canvas (292×330, radius 19, alpha 0.10 a dab, every 4 px), so each pass adds more.
+      - Where it has been rubbed, the relief rises out of the blank sheet highest parts first, using the relief's own `height.jpg`: `lv = 1.06 − 1.3·rub`, `w = smoothstep(lv − 0.05, lv + 0.32, h)`, `base = blank · (base / blank)^w`, with a little noise on the rub.
+    - Every 0.25 s the page checks how much of the figures and chest within the first screen (mask R, the part the reader can reach) has rub above 110/255.
+    - Above 85% it moves to `finishing`: the rest comes up over 2.4 s, then `done`. Scrolling is released.
+    - During the opening there is no bronze hover trail, and the old dust intro is skipped on desktop.
+    - Phones and reduced motion skip the opening.
+  - **Replay**: puts the page back into `waiting`.
+  - **Fixes along the way**:
+    - The coverage first counted figure parts below the first screen, which the reader can't reach while the page is held. It now counts only what is on screen.
+    - The bronze hover trail recorded the rubbing and showed it after the opening.
+  - **Test**:
+    - Load: blank sheet with the plaster crest centred.
+    - Click: it gilds and flies home.
+    - Sweeping the knight brings him up partially, then more on the second pass.
+    - Sweeping the whole first screen ends the opening: frame and chest come up, scrolling is released.
+    - Afterwards the beans' gold and Apollo's gold work as before; replay returns to the opening.
+    - Phone unchanged; no page errors.
+    - Screenshot `docs/v67_opening_rub_out.jpg`. Site published as choose v17.
