@@ -457,3 +457,7 @@
     - Click glide still ends at scrollY 1370.
     - Phone unchanged; no page errors.
     - Screenshot `docs/v60_molten_gold.jpg`. Site published as choose v10.
+- **Choose page v11 = v9 again**: 落合 said the molten gold of v10 was ugly and asked to restore the previous version. They meant only the animation should change, not the gold's material.
+  - **Restored**: `tools/make_choose_page.py` from e2650db, then regenerated. `site/choose.html` is byte-identical to v9.
+  - **Kept for reference**: the v10 generator is in `build/make_choose_page_v10.py` (not tracked).
+  - Site published as choose v11.
