@@ -40,6 +40,18 @@
 - **电脑版构图（v30 起）**：浮雕宽 `min(100%, 100dvh × 1086 / 830)`，第一屏刚好显示到原图第 830 行（豆堆露全），等比缩放、居中，可往下滚。
 - **两侧纸面（v31 起）**：宽屏时两侧露出的部分由 `tools/make_wall_side.py` 生成的 `wall_l.jpg` / `wall_r.jpg` 补上。纸纹取自原图宝箱下方的空白纸面，用汉宁窗把随机小块无缝拼合；亮度在接缝处逐行等于浮雕最外一列，往外约 40 像素内过渡成平滑纸色，避免把披风贴边的影子横向拉长。用 `main::before/::after` 贴在浮雕两边，高度和浮雕一致，所以纸纹大小跟浮雕同比例。手机版不显示。换底图后要重跑这个脚本（`build.sh` 最后一步已包含）。
 
+### 点字 → 看不见的手 → 卡牌（v37，电脑版）
+- **代码位置**：在 `tools/pantheon.html`。运行 `python3 tools/add_pantheon.py`，会把它接到 `site/index.html` 末尾，并在浮雕和品牌字脚本里加几处钩子（可以重复运行）。之后照常跑 `make_preview.sh` 和 `make_tuner.py`。
+- **看不见的手**：入口是 `DM_ERRAND.start()`。
+  - 路线 `PTS` 用浮雕原图（1086 × 1448）坐标，连成样条后按长度匀速取点。
+  - `DM_RELIEF.drive(x, y)` 把它当作鼠标喂给拖尾。
+  - `window.DM_SEQ` 为真时，真鼠标不起作用，品牌字保持金色。
+- **卡牌**：入口是 `DM_PANTHEON.deal()`。
+  - three.js 透视相机，z = 0 平面上 1 单位 = 1 像素。
+  - 每张卡分三层：root（位置和扇形角）→ flip（绕卡底翻转）→ 正反两面。
+  - 正面着色器读两张图：`cards/<god>.webp`（白模，名字画进名牌）和 `cards/<god>_nm.webp`（法线 + 烫金蒙版）。金属的三档颜色在 `FOILS` 里。
+- **卡片素材流程**：ChatGPT 生成白模（黑底）→ 运行 `python3 tools/make_cards3.py`（抠图、法线、蒙版，检查图在 `build/cards3_check/`）。哪张蒙版不准，就在脚本的 `TUNE` 里给这张卡单独调参数。
+
 ## 4. 调色台（原涂色工具）
 
 - 地址：https://claude.ai/artifact/HnATqdzQ6qK1j2P3cKz9mw 。页面是 `site/tuner.html`，由 `tools/make_tuner.py` 把 `site/index.html`（固定电脑版布局）和 `tools/tuner_panel.html` 拼起来。网站改了以后要重新生成并重新发布。

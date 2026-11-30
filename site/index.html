@@ -322,10 +322,10 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
     target.set(u, v);
   }
   if (!MOBILE) {
-    host.addEventListener('pointerenter', e => { move(e.clientX, e.clientY); hovering = true; });
-    host.addEventListener('pointermove', e => { move(e.clientX, e.clientY); hovering = true; });
-    host.addEventListener('pointerleave', () => { hovering = false; holding = false; });
-    host.addEventListener('pointerdown', e => { holding = true; move(e.clientX, e.clientY); hovering = true; });
+    host.addEventListener('pointerenter', e => { if (window.DM_SEQ) return; move(e.clientX, e.clientY); hovering = true; });
+    host.addEventListener('pointermove', e => { if (window.DM_SEQ) return; move(e.clientX, e.clientY); hovering = true; });
+    host.addEventListener('pointerleave', () => { if (window.DM_SEQ) return; hovering = false; holding = false; });
+    host.addEventListener('pointerdown', e => { if (window.DM_SEQ) return; holding = true; move(e.clientX, e.clientY); hovering = true; });
     addEventListener('pointerup', e => { holding = false; if (e.pointerType !== 'mouse') hovering = false; });
     host.addEventListener('pointercancel', () => { holding = false; hovering = false; });
   }
@@ -401,7 +401,8 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
     dirty = true;
   }
   applyParams();
-  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams };
+  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams,
+    drive(x, y) { move(x, y); hovering = true; }, release() { hovering = false; holding = false; } };   // the crest's unseen hand (tools/pantheon.html)
 })();
 </script>
 <script>
@@ -543,6 +544,12 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
     addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') { inHost = false; nearT = 0; hoverT = 0; } });
   }
 
+  // a click on the letters sends the unseen hand down the page (tools/pantheon.html)
+  host.addEventListener('click', e => {
+    const r = wrap.getBoundingClientRect();
+    if (!MOBILE && window.DM_ERRAND && onLetters((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)) window.DM_ERRAND.start();
+  });
+
   // ---------- crest parameters and their panel ----------
   const CP_DEFAULTS = { size: 0.89, rest: 0.92, tone: 1.07, grain: 0.09, satin: 0.48, sparkle: 0.45,
                         lift: 0.7, grow: 0.08, tilt: 1, shBlur: 6.5, shDist: 1, shAlpha: 0 };
@@ -579,6 +586,8 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
       }
       if (!hoverT) inHost = false;
     }
+    if (window.DM_SEQ) { hoverT = 1; px = 0.5; py = 0.55; inHost = true; }   // gold while the hand is on its way
+    if (!MOBILE) host.style.cursor = hoverT ? 'pointer' : '';
     gold = ease(gold, hoverT, 6, dt);
     lift = ease(lift, reduceMotion ? 0 : hoverT, 7, dt);
     const ax = Math.max(-0.6, Math.min(0.6, px - 0.5)), ay = Math.max(-0.6, Math.min(0.6, py - 0.5));
@@ -605,5 +614,358 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
     renderer.render(scene, camera);
   }
   requestAnimationFrame(frame);
+})();
+</script>
+<!-- ===== the pantheon: below the relief, six white embossed cards turn up into a fan; their foil is lit live (added by tools/add_pantheon.py) ===== -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">
+<style>
+/* the same paper carries on below the relief */
+.pantheon {
+  position: relative; height: 100vh; height: 100svh; min-height: 560px; overflow: hidden;
+  background: #ece7e4 url("paper.jpg") center top / cover no-repeat;
+}
+.pantheon::before { /* no line where the relief ends: its last rows fade into this sheet */
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 14vh; pointer-events: none; z-index: 1;
+  background: linear-gradient(#ece7e4, rgba(236,231,228,0));
+}
+.pantheon canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 2; }
+.pantheon-cap {
+  position: absolute; left: 0; right: 0; bottom: 6vh; z-index: 3; text-align: center; pointer-events: none; color: #4a3a2a;
+  opacity: 0; transform: translateY(8px); transition: opacity .5s cubic-bezier(.22,.85,.3,1), transform .6s cubic-bezier(.22,.85,.3,1);
+}
+.pantheon-cap.on { opacity: 1; transform: none; }
+.pantheon-cap b { display: block; font: 600 13px/1 "Cormorant Garamond", serif; letter-spacing: .42em; padding-left: .42em; color: #8f7556; }
+.pantheon-cap span { display: block; margin-top: 8px; font: 600 21px/1.2 "Songti SC", "STSong", "Noto Serif SC", serif; letter-spacing: .14em; }
+.pantheon-cap i { display: block; margin-top: 6px; font: normal 14px/1.5 "Songti SC", "STSong", serif; color: #6a5440; }
+@media (max-width:820px) { .pantheon { display: none; } }
+</style>
+<section class="pantheon" id="pantheon" aria-label="咖啡：六位神祇">
+  <canvas id="pantheonGl"></canvas>
+  <div class="pantheon-cap" id="pantheonCap" aria-live="polite"><b></b><span></span><i></i></div>
+</section>
+<script>
+(() => {
+  if (window.DM_MOBILE || !window.THREE) return;
+  const sec = document.getElementById('pantheon'), cv = document.getElementById('pantheonGl'), cap = document.getElementById('pantheonCap');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // placeholder menu copy. foil: which metal the card's emblem is stamped in
+  const CARDS = [
+    { k: 'apollo',    latin: 'APOLLO',    name: '阿波罗',     foil: 'gold',   note: '浅烘 · 柑橘、茉莉、蜂蜜' },
+    { k: 'aphrodite', latin: 'APHRODITE', name: '阿佛洛狄忒', foil: 'rose',   note: '浅中烘 · 玫瑰、荔枝、红糖' },
+    { k: 'athena',    latin: 'ATHENA',    name: '雅典娜',     foil: 'silver', note: '中烘 · 榛果、焦糖' },
+    { k: 'zeus',      latin: 'ZEUS',      name: '宙斯',       foil: 'gold',   note: '深烘 · 黑巧克力、雪松' },
+    { k: 'dionysus',  latin: 'DIONYSUS',  name: '狄俄尼索斯', foil: 'copper', note: '日晒 · 红酒、黑莓、可可' },
+    { k: 'hermes',    latin: 'HERMES',    name: '赫尔墨斯',   foil: 'silver', note: '中深烘 · 太妃、烤杏仁' },
+  ];
+  // each metal: shadow, body, highlight
+  const FOILS = {
+    gold:   ['#3f2a0c', '#b98a35', '#fff1c8'],
+    silver: ['#2f3236', '#a9adb4', '#ffffff'],
+    rose:   ['#55291f', '#c98872', '#fff0ea'],
+    copper: ['#43200e', '#b56a38', '#ffd9b5'],
+  };
+  const PLAQUE = 0.846;           // the blank plaque's centre, as a share of the card's height
+
+  // ---------- renderer ----------
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas: cv, alpha: true, antialias: true, premultipliedAlpha: true }); } catch (e) { return; }
+  renderer.setClearColor(0x000000, 0);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(30, 1, 10, 20000);
+  const loader = new THREE.TextureLoader();
+  const texOf = (src, srgb) => { const t = loader.load(src); t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; return t; };
+
+  const VS = `
+    varying vec2 vUv; varying vec3 vPos; varying vec3 vNx; varying vec3 vNy; varying vec3 vNz;
+    void main() {
+      vUv = uv;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      vPos = mv.xyz;
+      vNx = normalize(normalMatrix * vec3(1.0, 0.0, 0.0));
+      vNy = normalize(normalMatrix * vec3(0.0, 1.0, 0.0));
+      vNz = normalize(normalMatrix * vec3(0.0, 0.0, 1.0));
+      gl_Position = projectionMatrix * mv;
+    }`;
+  // the card face: paper keeps its own light; inside the foil mask the emblem is metal, lit by a lamp that follows the pointer
+  const FS = `
+    uniform sampler2D uFace, uNM; uniform vec3 uLamp, uDeep, uBody, uHigh; uniform float uFoil, uSweep, uLift;
+    varying vec2 vUv; varying vec3 vPos; varying vec3 vNx; varying vec3 vNy; varying vec3 vNz;
+    void main() {
+      vec4 face = texture2D(uFace, vUv);
+      if (face.a < 0.01) discard;
+      vec4 nm = texture2D(uNM, vUv);
+      vec3 nt = nm.rgb * 2.0 - 1.0;
+      vec3 n = normalize(nt.x * vNx + nt.y * vNy + nt.z * vNz);
+      vec3 V = normalize(-vPos);
+      vec3 L = normalize(uLamp - vPos);
+      vec3 H = normalize(L + V);
+      float ndl = dot(n, L), nh = max(dot(n, H), 0.0);
+      // paper: the light it was photographed in, nudged by the lamp
+      vec3 paper = face.rgb * (0.93 + 0.10 * ndl + 0.05 * uLift);
+      // foil: a metal reflecting a soft studio above, plus the lamp's sheen and glint
+      vec3 R = reflect(-V, n);
+      float env = smoothstep(-0.35, 0.85, R.y * 0.8 - R.x * 0.25 + 0.15);
+      float lum = dot(face.rgb, vec3(0.299, 0.587, 0.114));
+      // the carving's own light and shade decides most of it (deep in the cuts, bright on the crests); the reflection the rest
+      float lc = clamp((lum - 0.58) / 0.36, 0.0, 1.0);
+      vec3 metal = mix(uDeep, uBody, smoothstep(0.0, 1.0, lc * 0.7 + env * 0.4));
+      metal = mix(metal, uHigh, pow(lc, 5.0) * 0.45 * (0.4 + 0.6 * env));
+      metal += uHigh * (pow(nh, 14.0) * 0.4 + pow(nh, 110.0) * 1.4);
+      metal *= 0.82 + 0.3 * max(ndl, 0.0);
+      // the foil comes in as a band of light sweeping up the card
+      float sweep = 1.0 - smoothstep(uSweep - 0.16, uSweep, vUv.y);           // revealed below the band
+      float band = exp(-pow((vUv.y - uSweep) * 9.0, 2.0)) * (1.0 - smoothstep(1.0, 1.2, uSweep));
+      float m = nm.a * uFoil * sweep;
+      vec3 col = mix(paper, metal, m) + uHigh * band * nm.a * uFoil * 0.35;
+      col = (1.0 - exp(-col * 1.5)) / (1.0 - exp(-1.5));
+      gl_FragColor = vec4(col * face.a, face.a);
+    }`;
+  const SS = `
+    uniform sampler2D uFace; uniform float uA; varying vec2 vUv; varying vec3 vPos; varying vec3 vNx; varying vec3 vNy; varying vec3 vNz;
+    // the card's outline, softened by sampling around it; the quad is larger than the card so the blur has room
+    float at(vec2 q) { return (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) ? 0.0 : texture2D(uFace, q, 3.0).a; }
+    void main() {
+      vec2 q = (vUv - 0.5) * 1.3 + 0.5;
+      float a = 0.0;
+      for (int i = 0; i < 16; i++) {
+        float t = float(i) * 2.39996, r = 0.012 + 0.05 * sqrt(float(i) / 16.0);
+        a += at(q + vec2(cos(t), sin(t)) * r * vec2(1.0, 0.626));
+      }
+      a = a / 16.0 * uA;
+      gl_FragColor = vec4(vec3(0.24, 0.17, 0.09) * a, a);
+    }`;
+  const BS = `
+    uniform sampler2D uFace; varying vec2 vUv; varying vec3 vPos; varying vec3 vNx; varying vec3 vNy; varying vec3 vNz;
+    void main() { vec4 f = texture2D(uFace, vUv); if (f.a < 0.01) discard; gl_FragColor = vec4(f.rgb * 0.97 * f.a, f.a); }`;
+
+  // the name, debossed into the plaque, drawn onto the face once the picture has loaded
+  function faceWithName(c, done) {
+    const im = new Image();
+    im.onload = () => {
+      const k = document.createElement('canvas'); k.width = im.naturalWidth; k.height = im.naturalHeight;
+      const x = k.getContext('2d'); x.drawImage(im, 0, 0);
+      const fs = Math.round(k.width * Math.min(0.066, 0.46 / c.latin.length));
+      x.font = `600 ${fs}px "Cormorant Garamond", "Times New Roman", serif`;
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      if ('letterSpacing' in x) x.letterSpacing = `${Math.round(fs * 0.22)}px`;
+      const cx = k.width / 2 + fs * 0.11, cy = k.height * PLAQUE;
+      x.fillStyle = 'rgba(84,62,38,.42)'; x.fillText(c.latin, cx - 1, cy - 1.2);
+      x.fillStyle = 'rgba(255,253,248,.95)'; x.fillText(c.latin, cx + 1.2, cy + 1.4);
+      x.fillStyle = '#ddd5ca'; x.fillText(c.latin, cx, cy);
+      const t = new THREE.CanvasTexture(k); t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4;
+      done(t);
+    };
+    im.src = `cards/${c.k}.webp`;
+  }
+
+  const ASPECT = 601 / 960;
+  const backTex = texOf('cards/back.webp');
+  const lamp = new THREE.Vector3(0, 0, 600);
+  const cards = CARDS.map((c, i) => {
+    const f = FOILS[c.foil];
+    const U = { uFace: { value: null }, uNM: { value: texOf(`cards/${c.k}_nm.webp`) }, uLamp: { value: lamp },
+      uDeep: { value: new THREE.Color(f[0]) }, uBody: { value: new THREE.Color(f[1]) }, uHigh: { value: new THREE.Color(f[2]) },
+      uFoil: { value: 0 }, uSweep: { value: -0.2 }, uLift: { value: 0 } };
+    const geo = new THREE.PlaneGeometry(1, 1);
+    const front = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: U, vertexShader: VS, fragmentShader: FS, transparent: true }));
+    const back = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { uFace: { value: backTex } }, vertexShader: VS, fragmentShader: BS, transparent: true }));
+    back.rotation.y = Math.PI;
+    const SU = { uFace: { value: null }, uA: { value: 0 } };
+    const shadow = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: SU, vertexShader: VS, fragmentShader: SS, transparent: true, depthWrite: false }));
+    shadow.renderOrder = -1; scene.add(shadow);
+    front.visible = back.visible = false;
+    faceWithName(c, t => { U.uFace.value = t; SU.uFace.value = t; front.visible = back.visible = true; });
+    // root: where the card stands and how it leans; flip: turns about the card's bottom edge; face: the two sides
+    const root = new THREE.Group(), flip = new THREE.Group(), face = new THREE.Group();
+    face.add(front, back); flip.add(face); root.add(flip);
+    scene.add(root);
+    return { c, U, SU, shadow, root, flip, face, front, back, i, s: { x: 0, y: 0, z: 0, rz: 0, rx: -Math.PI, lift: 0, show: 0 }, t0: null };
+  });
+  const mid = (cards.length - 1) / 2;
+
+  // ---------- layout ----------
+  let W = 1, H = 1, ch = 1, cw = 1;
+  function size() {
+    const r = sec.getBoundingClientRect(); W = r.width; H = r.height;
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    renderer.setSize(W, H, false);
+    const dist = H / 2 / Math.tan(camera.fov * Math.PI / 360);
+    camera.aspect = W / H; camera.position.set(0, 0, dist); camera.updateProjectionMatrix();
+    ch = Math.min(H * 0.56, 520, (W * 0.86) / (cards.length * ASPECT * 0.7 + 0.3)); cw = ch * ASPECT;
+    cards.forEach(k => { k.face.scale.set(cw, ch, 1); k.face.position.y = ch / 2; k.flip.position.y = -ch / 2; });
+  }
+  addEventListener('resize', size); size();
+  // the fan: each card turns about a point far below the middle card, like a hand of cards
+  function fanPose(i) {
+    const a = (mid - i) * 0.12, R = ch * 3.1, cy = H * 0.06;
+    return { x: -R * Math.sin(a), y: cy - R * (1 - Math.cos(a)), rz: a, z: -Math.abs(i - mid) * 14 + (i > mid ? 3 : 0) };
+  }
+  // the pile they turn up onto, in the middle
+  function pilePose(i) { return { x: (i - mid) * 3, y: H * 0.04 - (cards.length - i) * 1.5, rz: ((i * 37) % 7 - 3) * 0.006, z: i * 1.5 }; }
+
+  // ---------- the deal ----------
+  const ease = {
+    sonder: t => { const c = [.625, .05, 0, 1]; return bez(c, t); },
+    ink: t => bez([.22, .85, .3, 1], t),
+  };
+  function bez(c, x) { // cubic-bezier(x1,y1,x2,y2) solved for y at x
+    let t = x; for (let k = 0; k < 6; k++) { const xt = 3 * (1 - t) ** 2 * t * c[0] + 3 * (1 - t) * t * t * c[2] + t ** 3 - x; const d = 3 * (1 - t) ** 2 * c[0] + 6 * (1 - t) * t * (c[2] - c[0]) + 3 * t * t * (1 - c[2]); if (Math.abs(d) < 1e-6) break; t -= xt / d; t = Math.min(Math.max(t, 0), 1); }
+    return 3 * (1 - t) ** 2 * t * c[1] + 3 * (1 - t) * t * t * c[3] + t ** 3;
+  }
+  let dealt = false, dealAt = -1, clock = 0;
+  const FLIP = 1.05, GAP = 0.16, SPREAD_AT = cards.length * GAP + FLIP * 0.75, SPREAD = 1.1;
+  function deal() {
+    if (dealt) return; dealt = true; dealAt = clock;
+    if (reduce) dealAt -= 100;
+  }
+  function pose(k, t) {
+    // 1) turn up onto the pile, one after another, from face down below the edge
+    const tf = Math.min(Math.max((t - k.i * GAP) / FLIP, 0), 1), ef = ease.sonder(tf);
+    const p = pilePose(k.i), f = fanPose(k.i);
+    // 2) the pile spreads into the fan
+    const ts = Math.min(Math.max((t - SPREAD_AT - Math.abs(k.i - mid) * 0.05) / SPREAD, 0), 1), es = ease.sonder(ts);
+    k.s.rx = -Math.PI * (1 - ef);
+    k.s.show = tf > 0 ? 1 : 0;
+    k.s.x = p.x + (f.x - p.x) * es; k.s.y = p.y + (f.y - p.y) * es - (1 - ef) * ch * 0.25;
+    k.s.rz = p.rz + (f.rz - p.rz) * es; k.s.z = p.z + (f.z - p.z) * es;
+    // 3) the foil arrives as the cards settle in the fan
+    const tfoil = Math.min(Math.max((t - SPREAD_AT - 0.35 - k.i * 0.09) / 1.1, 0), 1);
+    k.U.uSweep.value = -0.2 + ease.ink(tfoil) * 1.45; k.U.uFoil.value = tfoil > 0 ? 1 : 0;
+    return ts >= 1 && tfoil >= 1;
+  }
+
+  // ---------- pointer: lamp + the card under it lifts ----------
+  let px = 0.5, py = 0.35, inside = false, hover = -1;
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  sec.addEventListener('pointermove', e => {
+    const r = sec.getBoundingClientRect(); px = (e.clientX - r.left) / r.width; py = (e.clientY - r.top) / r.height; inside = true;
+  });
+  sec.addEventListener('pointerleave', () => { inside = false; });
+  function pick() {
+    if (!inside || !settled) return -1;
+    ndc.set(px * 2 - 1, -(py * 2 - 1)); ray.setFromCamera(ndc, camera);
+    const hits = ray.intersectObjects(cards.map(k => k.front));
+    for (const h of hits) { const k = cards.find(q => q.front === h.object); const a = k.U.uFace.value; if (a) return k.i; }
+    return -1;
+  }
+  function caption(i) {
+    if (i < 0) { cap.classList.remove('on'); sec.style.cursor = ''; return; }
+    const c = CARDS[i];
+    cap.querySelector('b').textContent = c.latin; cap.querySelector('span').textContent = c.name; cap.querySelector('i').textContent = c.note;
+    cap.classList.add('on'); sec.style.cursor = 'pointer';
+  }
+
+  // ---------- loop ----------
+  let last = performance.now(), visible = false, settled = false, lx = 0, ly = 0;
+  new IntersectionObserver(es => { visible = es[0].isIntersecting; if (es[0].intersectionRatio > 0.55) deal(); }, { threshold: [0, 0.55] }).observe(sec);
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min((now - last) / 1000, 0.1); last = now; clock += dt;
+    if (!visible) return;
+    const t = dealt ? clock - dealAt : -1;
+    let done = true;
+    cards.forEach(k => { if (t >= 0) done = pose(k, t) && done; else { k.s.show = 0; done = false; } });
+    settled = done;
+    const h = pick(); if (h !== hover) { hover = h; caption(h); }
+    // the lamp floats a little in front of the cards, where the pointer is (or drifts slowly when it isn't there)
+    const tx = inside ? (px - 0.5) * W : Math.sin(clock * 0.35) * W * 0.28;
+    const ty = inside ? -(py - 0.5) * H : H * 0.18 + Math.cos(clock * 0.27) * H * 0.08;
+    lx += (tx - lx) * (1 - Math.exp(-8 * dt)); ly += (ty - ly) * (1 - Math.exp(-8 * dt));
+    lamp.set(lx, ly, Math.max(W, H) * 0.45);
+    cards.forEach(k => {
+      const up = k.i === hover ? 1 : 0;
+      k.s.lift += (up - k.s.lift) * (1 - Math.exp(-10 * dt));
+      k.root.visible = k.s.show > 0;
+      // a hovered card rises along its own lean; every card turns a touch toward the pointer
+      k.root.position.set(k.s.x - Math.sin(k.s.rz) * k.s.lift * ch * 0.08, k.s.y + Math.cos(k.s.rz) * k.s.lift * ch * 0.08, k.s.z + k.s.lift * 30);
+      k.root.rotation.z = k.s.rz;
+      k.flip.rotation.x = k.s.rx + (settled && inside ? (py - 0.5) * 0.12 : 0);
+      k.root.rotation.y = settled && inside ? (px - 0.5) * 0.16 : 0;
+      k.U.uLift.value = k.s.lift;
+      // the shadow lies on the paper under the card: lower right of it, softer and further as the card lifts
+      const upright = Math.max(Math.cos(k.s.rx), 0);
+      k.shadow.visible = k.root.visible && !!k.SU.uFace.value;
+      k.shadow.position.set(k.root.position.x + 10 + k.s.lift * 8, k.root.position.y - 16 - k.s.lift * 14, -60);
+      k.shadow.rotation.z = k.s.rz;
+      k.shadow.scale.set(cw * 1.3, ch * 1.3, 1);
+      k.SU.uA.value = 0.32 * upright * (1 - 0.25 * k.s.lift);
+    });
+    renderer.render(scene, camera);
+  }
+  requestAnimationFrame(frame);
+  window.DM_PANTHEON = { deal, get dealt() { return dealt; } };
+})();
+
+// ---------- the crest's errand: an unseen hand carries the gold down the page ----------
+(() => {
+  if (window.DM_MOBILE) return;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // waypoints in the desktop relief's own pixels (1086 x 1448): from the crest, through the beans in the chest, along the beans on the ground, off the bottom
+  const PTS = [
+    [543, 300], [540, 470], [520, 640],
+    [330, 735], [760, 760], [300, 800], [740, 820], [520, 800],
+    [520, 940], [600, 1040],
+    [190, 1120], [860, 1150], [240, 1170], [520, 1200],
+    [520, 1448], [520, 1700],
+  ];
+  // Catmull-Rom through the waypoints, then evenly by length
+  function spline(P, n) {
+    const out = [];
+    for (let i = 0; i < P.length - 1; i++) {
+      const p0 = P[Math.max(i - 1, 0)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(i + 2, P.length - 1)];
+      for (let k = 0; k < n; k++) {
+        const t = k / n, t2 = t * t, t3 = t2 * t;
+        out.push([0, 1].map(j => 0.5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3)));
+      }
+    }
+    out.push(P[P.length - 1]);
+    const len = [0];
+    for (let i = 1; i < out.length; i++) len.push(len[i - 1] + Math.hypot(out[i][0] - out[i - 1][0], out[i][1] - out[i - 1][1]));
+    return { pts: out, len, total: len[len.length - 1] };
+  }
+  const path = spline(PTS, 24);
+  function at(s) {
+    const L = s * path.total, len = path.len; let lo = 0, hi = len.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (len[m] < L) lo = m; else hi = m; }
+    const f = (L - len[lo]) / Math.max(len[hi] - len[lo], 1e-6), a = path.pts[lo], b = path.pts[hi];
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+  }
+  const DUR = 7.2;
+  let run = null;
+  function start() {
+    if (run || !window.DM_RELIEF || !window.DM_RELIEF.drive) return;
+    if (reduce) { document.getElementById('pantheon').scrollIntoView(); window.DM_PANTHEON && DM_PANTHEON.deal(); return; }
+    window.DM_SEQ = true;
+    run = { t0: performance.now(), stop: false };
+    const relief = document.getElementById('relief');
+    const cancel = () => { if (run) run.stop = true; };
+    addEventListener('wheel', cancel, { once: true, passive: true });
+    addEventListener('keydown', cancel, { once: true });
+    const step = now => {
+      if (!run) return;
+      const k = Math.min((now - run.t0) / 1000 / DUR, 1);
+      // slow start, an even glide through the beans, slowing again at the end
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      const s = 0.12 * k + 0.88 * e;
+      const [ix, iy] = at(s);
+      const r = relief.getBoundingClientRect(), sc = r.width / 1086;
+      const pageY = scrollY + r.top + iy * sc;
+      // the page glides along, keeping the unseen hand a little above the middle of the screen
+      if (!run.stop) scrollTo(0, Math.max(0, pageY - innerHeight * 0.48));
+      const rr = relief.getBoundingClientRect();
+      if (iy < 1448) DM_RELIEF.drive(rr.left + ix * sc, rr.top + iy * sc); else DM_RELIEF.release();
+      if (k >= 0.86 && window.DM_PANTHEON) DM_PANTHEON.deal();
+      if (k < 1 && !run.stop) requestAnimationFrame(step);
+      else {
+        DM_RELIEF.release(); window.DM_SEQ = false;
+        if (!run.stop) document.getElementById('pantheon').scrollIntoView({ behavior: 'smooth' });
+        if (window.DM_PANTHEON) DM_PANTHEON.deal();
+        run = null;
+      }
+    };
+    requestAnimationFrame(step);
+  }
+  window.DM_ERRAND = { start };
 })();
 </script>
