@@ -55,6 +55,11 @@ sub('</style>', '''
 .pring { position: fixed; z-index: 12; pointer-events: none; border-radius: 50%; border: 1.5px solid rgba(201, 150, 60, 0.95); box-shadow: 0 0 0 1px rgba(255,255,255,0.7); }
 .pring.erase { border-style: dashed; border-color: rgba(80, 60, 40, 0.9); }
 body.painting .relief { cursor: none !important; }
+.zoomer { position: fixed; inset: 0; z-index: 9; background: #ddd7d0; }
+.zoomer[hidden] { display: none; }
+.zoomer canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: none; touch-action: none; }
+.zoomer.pan canvas { cursor: grab; }
+.painter .zrow[hidden] { display: none; }
 @media (max-width: 820px) { .chooser, .painter { display: none; } }
 </style>''')
 sub('</main>', '''</main>
@@ -70,10 +75,14 @@ sub('</main>', '''</main>
   <div class="row"><button data-tool="paint" aria-pressed="true">画</button><button data-tool="erase" aria-pressed="false">擦</button></div>
   <label>笔刷 <input type="range" id="pSize" min="3" max="80" value="16"> <span id="pSizeV">16</span></label>
   <div class="row"><button id="pUndo">撤销</button><button id="pReset">恢复最初</button><button id="pClear">全部清空</button></div>
+  <div class="row"><button id="zOpen" aria-pressed="false">放大编辑</button></div>
+  <div class="row zrow" hidden><button id="zOut">缩小 −</button><button id="zIn">放大 +</button><button id="zFit">整页</button></div>
+  <p class="zrow" hidden>双指捏合或按住 ⌘/Ctrl 滚轮缩放；滚轮或双指滑动移动画面；也可以按住空格拖动。</p>
   <div class="row"><button id="pSave" class="primary">保存</button><button id="pDone">收起</button></div>
   <span id="pStatus"></span>
 </div>
-<div class="pring" id="pRing" hidden></div>''')
+<div class="pring" id="pRing" hidden></div>
+<div class="zoomer" id="zoomer" hidden><canvas id="zCv"></canvas></div>''')
 
 # ---------- shared GLSL ----------
 # ink simulation (one step); R = beans, G = panels.  cardfx: r = carving (figure or frame), g = height, b = figure
@@ -268,9 +277,10 @@ sub('''      float reveal = max(trail, rip) * maskV;''', '''      float reveal =
         lowerG = step(1276.0, row);
         float part = bean;
         if (lowerG > 0.5) part = texture2D(uPaint, vec2(vUv.x, 1.0 - (row - 1276.0) / uPaintH)).a;
+        vec3 gd = texture2D(uGold, vUv).rgb;                               // g: the order it spreads in from where it lands; b: out
         float yn = clamp((row - ext.x) / max(ext.y - ext.x, 1.0), 0.0, 1.0);
-        // top first, coming and going: arriving it runs down, leaving it drains from the top
-        float o = (lv.y > 0.5 ? 1.0 - yn : yn) * 0.86 + 0.14 * (0.5 + 0.5 * fbm(vUv * ar * 14.0));
+        float o = lv.y > 0.5 ? gd.b : gd.g;
+        if (lowerG < 0.5 && lv.y > 0.5) o = (1.0 - yn) * 0.86 + 0.14 * (0.5 + 0.5 * fbm(vUv * ar * 14.0));   // the pile empties from the top
         float e = lv.x * 1.1 - 0.04 - o;
         float risen = 1.0;                                                  // a panel's gold only once its figure is there
         for (int i = 0; i < 4; i++) {
@@ -517,8 +527,10 @@ SEQ = r'''
 
   // ---------- painting the gold (落合 paints and erases where the figures below are gilded) ----------
   const STRIPS = [[0, 520], [520, 1200], [1200, PAINT_H]];             // the paint canvas rows of stations 2, 3, 4
+  let onPaint = null;                                                   // the zoomed view listens here
   function paintChanged(full) {
     tPaint.needsUpdate = true; dirty = true;
+    if (onPaint) onPaint();
     if (!full) return;
     const d = pctx.getImageData(0, 0, PAINT_W, PAINT_H).data;
     STRIPS.forEach(([a, b], i) => {
@@ -586,7 +598,7 @@ sub('''  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams };''', '''  w
       ring.hidden = true; dirty = true;
     }
     $('pOpen').addEventListener('click', () => setPainting(!painting));
-    $('pDone').addEventListener('click', () => setPainting(false));
+    $('pDone').addEventListener('click', () => { setZoom(false); setPainting(false); });
     pz.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => {
       tool = b.dataset.tool; pz.querySelectorAll('[data-tool]').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
     }));
@@ -620,7 +632,76 @@ sub('''  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams };''', '''  w
       for (let i = 1; i <= n; i++) dab(x0 + (x - x0) * i / n, y0 + (y - y0) * i / n);
       stroke = [x, y]; paintChanged(false);
     }, true);
-    const end = () => { if (stroke) { stroke = null; paintChanged(true); status('有改动，记得保存'); } };
+    // ---- the zoomed view: the panels at full resolution, the painting laid over them in gold ----
+    const zoomer = $('zoomer'), zCv = $('zCv'), zc = zCv.getContext('2d');
+    const baseIm = new Image(); baseIm.src = 'base.jpg'; baseIm.onload = () => zDraw();
+    const tintCv = document.createElement('canvas'); tintCv.width = PAINT_W; tintCv.height = PAINT_H;
+    const tc = tintCv.getContext('2d');
+    let zOpen = false, zs = 1, zx = 0, zy = 0, zQueued = false, panning = null, spaceDown = false;
+    function retint() {
+      tc.globalCompositeOperation = 'source-over'; tc.clearRect(0, 0, PAINT_W, PAINT_H); tc.drawImage(paintCv, 0, 0);
+      tc.globalCompositeOperation = 'source-in'; tc.fillStyle = 'rgb(226, 160, 36)'; tc.fillRect(0, 0, PAINT_W, PAINT_H);
+      tc.globalCompositeOperation = 'source-over';
+    }
+    function zDraw() {
+      if (!zOpen || zQueued) return;
+      zQueued = true;
+      requestAnimationFrame(() => {
+        zQueued = false;
+        const dpr = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight;
+        if (zCv.width !== Math.round(w * dpr) || zCv.height !== Math.round(h * dpr)) { zCv.width = Math.round(w * dpr); zCv.height = Math.round(h * dpr); }
+        zc.setTransform(1, 0, 0, 1, 0, 0); zc.fillStyle = '#ddd7d0'; zc.fillRect(0, 0, zCv.width, zCv.height);
+        zc.setTransform(dpr * zs, 0, 0, dpr * zs, -zx * zs * dpr, -zy * zs * dpr);
+        zc.imageSmoothingEnabled = zs < 6;                                   // very close: the picture's own pixels
+        if (baseIm.complete) zc.drawImage(baseIm, 0, PAINT_Y0, PAINT_W, PAINT_H, 0, 0, PAINT_W, PAINT_H);
+        zc.globalAlpha = 0.62; zc.drawImage(tintCv, 0, 0); zc.globalAlpha = 1;
+      });
+    }
+    function zFit() { const w = innerWidth, h = innerHeight; zs = Math.min(w / PAINT_W, h / PAINT_H) * 0.94; zx = -(w / zs - PAINT_W) / 2; zy = -(h / zs - PAINT_H) / 2; zDraw(); }
+    function zZoom(f, sx, sy) {
+      const px = sx / zs + zx, py = sy / zs + zy;
+      zs = Math.min(Math.max(zs * f, 0.2), 14); zx = px - sx / zs; zy = py - sy / zs; zDraw();
+    }
+    function setZoom(on) {
+      zOpen = on; zoomer.hidden = !on; $('zOpen').setAttribute('aria-pressed', on ? 'true' : 'false');
+      pz.querySelectorAll('.zrow').forEach(el => el.hidden = !on);
+      if (on) { retint(); zFit(); } else ring.hidden = true;
+    }
+    onPaint = () => { if (zOpen) { retint(); zDraw(); } };
+    $('zOpen').addEventListener('click', () => setZoom(!zOpen));
+    $('zIn').addEventListener('click', () => zZoom(1.5, innerWidth / 2, innerHeight / 2));
+    $('zOut').addEventListener('click', () => zZoom(1 / 1.5, innerWidth / 2, innerHeight / 2));
+    $('zFit').addEventListener('click', zFit);
+    addEventListener('resize', () => zDraw());
+    const zPt = e => [e.clientX / zs + zx, e.clientY / zs + zy];
+    zCv.addEventListener('wheel', e => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) zZoom(Math.min(Math.max(Math.exp(-e.deltaY * 0.01), 0.8), 1.25), e.clientX, e.clientY);   // a mouse wheel's click ~1.25x, a pinch smoothly
+      else { zx += e.deltaX / zs; zy += e.deltaY / zs; zDraw(); }
+    }, { passive: false });
+    addEventListener('keydown', e => { if (zOpen && e.code === 'Space') { spaceDown = true; zoomer.classList.add('pan'); e.preventDefault(); } });
+    addEventListener('keyup', e => { if (e.code === 'Space') { spaceDown = false; zoomer.classList.remove('pan'); } });
+    zCv.addEventListener('pointerdown', e => {
+      zCv.setPointerCapture(e.pointerId);
+      if (spaceDown || e.button === 1 || e.button === 2) { panning = [e.clientX, e.clientY, zx, zy]; return; }
+      if (e.button !== 0) return;
+      snapshot();
+      const [x, y] = zPt(e); stroke = [x, y]; dab(x, y); paintChanged(false);
+    });
+    zCv.addEventListener('contextmenu', e => e.preventDefault());
+    zCv.addEventListener('pointermove', e => {
+      if (panning) { zx = panning[2] - (e.clientX - panning[0]) / zs; zy = panning[3] - (e.clientY - panning[1]) / zs; zDraw(); return; }
+      const d = size * 2 * zs;
+      ring.hidden = spaceDown; ring.style.width = ring.style.height = d + 'px'; ring.style.left = (e.clientX - d / 2) + 'px'; ring.style.top = (e.clientY - d / 2) + 'px';
+      ring.classList.toggle('erase', tool === 'erase');
+      if (!stroke) return;
+      const [x, y] = zPt(e), [x0, y0] = stroke, n = Math.max(1, Math.ceil(Math.hypot(x - x0, y - y0) / (size * 0.25)));
+      for (let i = 1; i <= n; i++) dab(x0 + (x - x0) * i / n, y0 + (y - y0) * i / n);
+      stroke = [x, y]; paintChanged(false);
+    });
+    zCv.addEventListener('pointerup', () => { panning = null; });
+    zCv.addEventListener('pointerleave', () => { ring.hidden = true; });
+    const end = () => { panning = null; if (stroke) { stroke = null; paintChanged(true); status('有改动，记得保存'); } };
     addEventListener('pointerup', end); host.addEventListener('pointercancel', end);
     host.addEventListener('pointerleave', () => { ring.hidden = true; });
     $('pUndo').addEventListener('click', () => { const c = undo.pop(); if (!c) return; pctx.clearRect(0, 0, PAINT_W, PAINT_H); pctx.drawImage(c, 0, 0); paintChanged(true); status('撤销了一步'); });

@@ -371,3 +371,20 @@
     - Save outside claude.ai reports that it can't save.
     - No page errors.
     - Screenshot `docs/v56_gold_painter.jpg`. Site published as choose v5.
+- **Choose page v6**: 落合 asked for a way to zoom in while painting. They also pointed out that the way the gold spreads into each object on arrival had gone and the arrivals looked ugly; they had only asked to remove the threads.
+  - **Cause**: in v5 I replaced every station's fill and drain order with a top-to-bottom wipe, when only the pile's drain should have changed.
+  - **Fix**: the order is back to `gold.png`:
+    - G is the fill order: it spreads out from where the gold lands, cheaper downhill, with a slow noise and a wet edge.
+    - B is the drain order: towards where it leaves.
+    - Only the pile empties from the top (on the way back up it refills from the bottom).
+    - Painted areas outside my polygons still get an order, because G and B are distance fields over the whole station.
+  - **Zoomed painting**: the painter's "放大编辑" button opens a full-window view of the area below the main frame.
+    - The view shows the panels from `base.jpg` at full resolution, with the painting laid over them in translucent gold (re-tinted after each change).
+    - **Zoom**: ⌘/Ctrl + wheel or pinch, at most ×1.25 per wheel click; zoom range 0.2–14×. Beyond 6× the picture's own pixels show unsmoothed.
+    - **Moving the view**: wheel or two-finger swipe pans; space-drag, middle or right drag also pans. Buttons zoom out, zoom in, and fit the whole page.
+    - **Painting**: brush and eraser paint into the same canvas, so the page underneath updates at once; the brush ring scales with the zoom.
+  - **Test**:
+    - Apollo's arrival: the sun turns gold from the top of the halo out along the rays.
+    - Middle row checked.
+    - Zoom view: fits, zooms in and paints; no page errors.
+    - Screenshots `docs/v57_zoom_painter.jpg` and `docs/v57_gold_spreads_again.jpg`. Site published as choose v6.
