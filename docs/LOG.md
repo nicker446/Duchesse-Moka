@@ -156,3 +156,13 @@
     - The topmost bit of the right strip needed a small patch of its own (to stay clear of the sole).
   - **Pipeline**: `pipeline/build.sh` now runs this step after the extension.
   - **Testing**: Locally at 1440×900, moved the mouse over both spots: no metal shows. Phone 390×844 unchanged, no page errors. Before/after: `docs/v44_corner_stubs_before_after.jpg` (top before, bottom after). Site published as v44, tuner as v19.
+- **v45**：落合想看「把浮雕主体（人物、宝箱）的阴影、影子取消掉」的效果。
+  - 新增 `tools/unshadow.py`，只处理纸面（mask R < 0.5 的地方），人物和宝箱本身的明暗不动。
+  - 做法分三步：
+    - 用 13 像素的中值滤波量出纸面在每个位置的亮度（含影子）。外框、拱门这类细刻线比窗口窄，不会被当成影子。
+    - 用 121 像素窗口取亮度上沿，再做模糊，估出没有影子时的纸色。
+    - 两者相除，把被压暗的地方按比例提亮，最多提亮 1.5 倍，纸纹和刻线的反差保留。
+  - 第一版窗口太大（31 像素），影子边缘没被照到的地方也被提亮，豆子和宝箱底部一圈发白。改成 13 像素，并规定结果不超过干净纸色加上原有纸纹，光晕就没了。
+  - 流水线顺序：去影子要在生成两侧纸面之前做，这样两侧的纸能和提亮后的浮雕边缘对上。之后照旧裁剪外框、延长画布、修补角落。
+  - 本地 1440×900 和手机 390×844 测过，没有报错，手机版不变（手机用的是另一张图，没有去影子）。前后对比：`docs/v45_no_shadows_before_after.jpg`（左为原图，右为去影子后），局部：`docs/v45_no_shadows_zoom.jpg`。网站发布为 v45，调色台 v20。
+  - 想恢复影子：删掉 `pipeline/build.sh` 里的 unshadow 那一行重建，或者回到 v44。
