@@ -388,3 +388,11 @@
     - Middle row checked.
     - Zoom view: fits, zooms in and paints; no page errors.
     - Screenshots `docs/v57_zoom_painter.jpg` and `docs/v57_gold_spreads_again.jpg`. Site published as choose v6.
+- **Choose page v7**: 落合 said the brush wasn't fine enough; even at its smallest it couldn't reach into corners.
+  - **Before**: the radius bottomed out at 3 px and the outer 45% of the brush faded out.
+  - **Range**: the brush now goes from 0.5 to 80 px radius, i.e. 1 px across at the smallest, one pixel of the panels' picture. The slider is proportional (`0.5 × 160^(v/100)`), and its label shows the diameter.
+  - **Edge**: the brush is now hard, solid to within about a pixel of its rim.
+  - **Steps**: dabs along a stroke are spaced at a quarter of the radius, never closer than 0.2 px.
+  - **`[` / `]`** make the brush smaller or larger.
+  - **Ring**: at least 6 screen px, with a crosshair at its centre.
+  - **Test**: in the zoomed view, a 1.0 px line and a 1.8 px line drew cleanly; no page errors. Site published as choose v7.

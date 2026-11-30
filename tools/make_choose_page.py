@@ -52,7 +52,10 @@ sub('</style>', '''
 .painter label { display: flex; align-items: center; gap: 8px; }
 .painter input[type=range] { flex: 1; accent-color: #e9d6ae; }
 .painter #pStatus { font-size: 12px; opacity: 0.8; min-height: 1em; }
-.pring { position: fixed; z-index: 12; pointer-events: none; border-radius: 50%; border: 1.5px solid rgba(201, 150, 60, 0.95); box-shadow: 0 0 0 1px rgba(255,255,255,0.7); }
+.pring { position: fixed; z-index: 12; pointer-events: none; border-radius: 50%; border: 1px solid rgba(201, 150, 60, 0.95); box-shadow: 0 0 0 1px rgba(255,255,255,0.6); }
+.pring::before, .pring::after { content: ""; position: absolute; left: 50%; top: 50%; background: rgba(60, 40, 20, 0.85); }
+.pring::before { width: 9px; height: 1px; transform: translate(-50%, -50%); }
+.pring::after { width: 1px; height: 9px; transform: translate(-50%, -50%); }
 .pring.erase { border-style: dashed; border-color: rgba(80, 60, 40, 0.9); }
 body.painting .relief { cursor: none !important; }
 .zoomer { position: fixed; inset: 0; z-index: 9; background: #ddd7d0; }
@@ -73,7 +76,8 @@ sub('</main>', '''</main>
   <b>涂金色</b>
   <p>在卡片上按住拖动。四张卡全部显示，涂到的地方直接变金。</p>
   <div class="row"><button data-tool="paint" aria-pressed="true">画</button><button data-tool="erase" aria-pressed="false">擦</button></div>
-  <label>笔刷 <input type="range" id="pSize" min="3" max="80" value="16"> <span id="pSizeV">16</span></label>
+  <label>笔刷 <input type="range" id="pSize" min="0" max="100" value="55"> <span id="pSizeV"></span></label>
+  <p>笔刷最小到 1 个像素；键盘 [ 和 ] 可以快速变小、变大。</p>
   <div class="row"><button id="pUndo">撤销</button><button id="pReset">恢复最初</button><button id="pClear">全部清空</button></div>
   <div class="row"><button id="zOpen" aria-pressed="false">放大编辑</button></div>
   <div class="row zrow" hidden><button id="zOut">缩小 −</button><button id="zIn">放大 +</button><button id="zFit">整页</button></div>
@@ -602,13 +606,24 @@ sub('''  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams };''', '''  w
     pz.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => {
       tool = b.dataset.tool; pz.querySelectorAll('[data-tool]').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
     }));
-    $('pSize').addEventListener('input', e => { size = +e.target.value; $('pSizeV').textContent = size; });
+    // the slider is proportional: half a pixel to 80 px radius, plenty of steps at the fine end
+    const sizeOf = v => 0.5 * Math.pow(160, v / 100);
+    const showSize = () => { $('pSizeV').textContent = (size * 2 < 10 ? (size * 2).toFixed(1) : Math.round(size * 2)) + ' px'; };
+    const setSizeV = v => { v = Math.min(Math.max(v, 0), 100); $('pSize').value = v; size = sizeOf(v); showSize(); };
+    $('pSize').addEventListener('input', e => setSizeV(+e.target.value));
+    addEventListener('keydown', e => {
+      if (!painting || e.metaKey || e.ctrlKey || (e.target.closest && e.target.closest('input'))) return;
+      if (e.key === '[') setSizeV(+$('pSize').value - 4); else if (e.key === ']') setSizeV(+$('pSize').value + 4);
+    });
+    setSizeV(55);
     const toPaint = (cx, cy) => { const r = host.getBoundingClientRect(); return [(cx - r.left) / r.width * PAINT_W, (cy - r.top) / r.height * @H@ - PAINT_Y0, r]; };
     function dab(x, y) {
-      const g = pctx.createRadialGradient(x, y, 0, x, y, size);
-      g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.55, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      // a hard brush: solid to within about a pixel of its rim, so small brushes are as exact as a pen
+      const rr = size + 0.5, inner = Math.max(0, (size - 0.5) / rr);
+      const g = pctx.createRadialGradient(x, y, 0, x, y, rr);
+      g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(inner, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
       pctx.globalCompositeOperation = tool === 'erase' ? 'destination-out' : 'source-over';
-      pctx.fillStyle = g; pctx.beginPath(); pctx.arc(x, y, size, 0, Math.PI * 2); pctx.fill();
+      pctx.fillStyle = g; pctx.beginPath(); pctx.arc(x, y, rr, 0, Math.PI * 2); pctx.fill();
       pctx.globalCompositeOperation = 'source-over';
     }
     function snapshot() {
@@ -624,11 +639,11 @@ sub('''  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams };''', '''  w
     host.addEventListener('pointermove', e => {
       if (!painting) return;
       const [x, y, r] = toPaint(e.clientX, e.clientY);
-      const d = size * 2 * r.width / PAINT_W;
+      const d = Math.max(size * 2 * r.width / PAINT_W, 6);
       ring.hidden = y < 0; ring.style.width = ring.style.height = d + 'px'; ring.style.left = (e.clientX - d / 2) + 'px'; ring.style.top = (e.clientY - d / 2) + 'px';
       ring.classList.toggle('erase', tool === 'erase');
       if (!stroke) return;
-      const [x0, y0] = stroke, n = Math.max(1, Math.ceil(Math.hypot(x - x0, y - y0) / (size * 0.25)));
+      const [x0, y0] = stroke, n = Math.max(1, Math.ceil(Math.hypot(x - x0, y - y0) / Math.max(size * 0.25, 0.2)));
       for (let i = 1; i <= n; i++) dab(x0 + (x - x0) * i / n, y0 + (y - y0) * i / n);
       stroke = [x, y]; paintChanged(false);
     }, true);
@@ -691,11 +706,11 @@ sub('''  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams };''', '''  w
     zCv.addEventListener('contextmenu', e => e.preventDefault());
     zCv.addEventListener('pointermove', e => {
       if (panning) { zx = panning[2] - (e.clientX - panning[0]) / zs; zy = panning[3] - (e.clientY - panning[1]) / zs; zDraw(); return; }
-      const d = size * 2 * zs;
+      const d = Math.max(size * 2 * zs, 6);
       ring.hidden = spaceDown; ring.style.width = ring.style.height = d + 'px'; ring.style.left = (e.clientX - d / 2) + 'px'; ring.style.top = (e.clientY - d / 2) + 'px';
       ring.classList.toggle('erase', tool === 'erase');
       if (!stroke) return;
-      const [x, y] = zPt(e), [x0, y0] = stroke, n = Math.max(1, Math.ceil(Math.hypot(x - x0, y - y0) / (size * 0.25)));
+      const [x, y] = zPt(e), [x0, y0] = stroke, n = Math.max(1, Math.ceil(Math.hypot(x - x0, y - y0) / Math.max(size * 0.25, 0.2)));
       for (let i = 1; i <= n; i++) dab(x0 + (x - x0) * i / n, y0 + (y - y0) * i / n);
       stroke = [x, y]; paintChanged(false);
     });
