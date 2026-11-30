@@ -16,7 +16,7 @@ def hook(a, b):
 for ev in ('pointerenter', 'pointermove', 'pointerdown'):
     hook(f"host.addEventListener('{ev}', e => {{ ", f"host.addEventListener('{ev}', e => {{ if (window.DM_SEQ) return; ")
 hook("host.addEventListener('pointerleave', () => { hovering = false;", "host.addEventListener('pointerleave', () => { if (window.DM_SEQ) return; hovering = false;")
-hook("window.DM_RELIEF = { params, DEFAULTS, apply: applyParams };",
+if 'drive(x, y) { move(x, y)' not in s: hook("window.DM_RELIEF = { params, DEFAULTS, apply: applyParams };",
      "window.DM_RELIEF = { params, DEFAULTS, apply: applyParams,\n    drive(x, y) { move(x, y); hovering = true; }, release() { hovering = false; holding = false; } };   // the crest's unseen hand (tools/pantheon.html)")
 # crest: a click on the letters sends the hand; the crest stays gold while it goes
 hook("  // ---------- crest parameters and their panel ----------",

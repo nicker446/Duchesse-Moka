@@ -20,11 +20,11 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
 .relief {
   position: relative;
   display: block;
-  /* desktop: just narrow enough that the first screen reaches the beans in the chest (image row ~830 of 1448); scaled evenly, never stretched */
+  /* desktop: just narrow enough that the first screen reaches the beans in the chest (image row ~830 of 1308); scaled evenly, never stretched */
   width: min(100%, calc(100vh * 1086 / 830));
   width: min(100%, calc(100dvh * 1086 / 830));
   max-width: 100%;
-  aspect-ratio: 1086 / 1448;
+  aspect-ratio: 1086 / 1308;
   margin: 0 auto;
   overflow: hidden;
   touch-action: pan-y;
@@ -43,11 +43,11 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
 
-/* the crest: centred in the arch, 420 x 294 of the 1086 x 1448 relief, top at 153 */
+/* the crest: centred in the arch, 420 x 294 of the 1086 x 1308 relief, top at 153 */
 .crest-wrap {
   position: absolute;
-  left: 30.663%; top: 10.566%;
-  width: 38.674%; height: 20.304%;
+  left: 30.663%; top: 11.697%;
+  width: 38.674%; height: 22.477%;
   pointer-events: none;
   perspective: 900px;
 }
@@ -100,7 +100,7 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
   const canvas = document.getElementById('gl');
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const MOBILE = !!window.DM_MOBILE;
-  const ASPECT = MOBILE ? 1086 / 2353 : 1086 / 1448;
+  const ASPECT = MOBILE ? 1086 / 2353 : 1086 / 1308;
 
   const DEFAULTS = {
     brush: 0.13, soft: 0.18, decay: 0.55, metallic: 0.53,
@@ -171,6 +171,7 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
     uniform float uAspect, uIntro, uTime, uMetallic, uLight, uSpec, uAmbient, uBump, uShowNormal;
     uniform vec3 uPlaster, uBronze, uDeepC, uHighC, uBeanDeep, uBeanMid, uBeanHigh;
     uniform float uBeanMetal, uBeanGold;
+    uniform vec2 uBeanT, uBeanX;   // beans turned gold for good: start time and centre (uv x) for the chest pile (x) and the ground (y)
     ${noise}
     void main(){
       vec2 ar = vec2(uAspect, 1.0);
@@ -194,7 +195,20 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
       vec2 mk = texture2D(uMask, vUv).rg;
       float maskV = mk.r;
       float bean = smoothstep(0.25, 0.75, mk.g);              // coffee beans: antique gold leaning to bronze
-      float reveal = max(trail, rip) * maskV;
+      // the crest's unseen hand passes through the beans: gold opens out from where it passed, to both sides, and stays
+      float spread = 0.0, edge = 0.0;
+      float wob = (fbm(vUv * 11.0) - 0.5) * 0.035;
+      if (uBeanT.x >= 0.0 && vUv.y > 0.266) {
+        float g = (uTime - uBeanT.x) * 0.42 - (abs(vUv.x - uBeanX.x) * uAspect + wob);
+        spread = max(spread, smoothstep(-0.015, 0.03, g));
+        edge = max(edge, exp(-g * g / 0.0007) * (1.0 - smoothstep(0.9, 1.6, uTime - uBeanT.x)));
+      }
+      if (uBeanT.y >= 0.0 && vUv.y <= 0.266) {
+        float g = (uTime - uBeanT.y) * 0.42 - (abs(vUv.x - uBeanX.y) * uAspect + wob);
+        spread = max(spread, smoothstep(-0.015, 0.03, g));
+        edge = max(edge, exp(-g * g / 0.0007) * (1.0 - smoothstep(0.9, 1.6, uTime - uBeanT.y)));
+      }
+      float reveal = max(max(trail, rip) * maskV, spread * bean);
 
       vec3 n = texture2D(uNormal, vUv).rgb * 2.0 - 1.0;
       n = normalize(vec3(n.xy * uBump, n.z));
@@ -230,7 +244,7 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
 
       // 3) the pointer is a moving lamp: broad warm sheen + a small, restrained glint
       // when the pointer sits over the middle of the open lid, the lamp is turned down a little
-      vec2 lidD = (uCursor - vec2(0.515, 0.53)) / vec2(0.2, 0.09);
+      vec2 lidD = (uCursor - vec2(0.515, 0.4797)) / vec2(0.2, 0.0996);
       float lidDim = 1.0 - 0.4 * (1.0 - smoothstep(0.5, 1.2, length(lidD)));
       vec3 sheen = mix(cMid, cHigh, 0.65) * pow(nh, 10.0) * uLight * 0.85 * (0.35 + 0.65 * lamp) * lidDim;
       vec3 glint = vec3(1.0, 0.96, 0.88) * pow(nh, 70.0) * uSpec * 0.8 * lamp * lidDim;
@@ -243,7 +257,8 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
                  + cHigh * box * 0.1
                  - ramp * under * 0.2
                  + sheen + glint + catchlight
-                 + cHigh * front * 0.22 * maskV;                 // the wave front catches a bright edge
+                 + cHigh * front * 0.22 * maskV
+                 + cHigh * edge * bean * 0.3;                 // a bright rim runs ahead of the opening gold                 // the wave front catches a bright edge
       vec3 matte = base * (0.85 + wrap * uLight * 0.25 * atten);
       vec3 lit = mix(matte, metal, mix(uMetallic, max(uMetallic, uBeanMetal), bean));
       lit = (1.0 - exp(-lit * 1.6)) / (1.0 - exp(-1.6));    // highlights roll off instead of clipping
@@ -300,6 +315,7 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
       uRip: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0, 0, -1)) },
       uPlaster: { value: new THREE.Color('#e3e0d8') }, uBronze: { value: new THREE.Color() }, uDeepC: { value: new THREE.Color() }, uHighC: { value: new THREE.Color() },
       uBeanDeep: { value: new THREE.Color() }, uBeanMid: { value: new THREE.Color() }, uBeanHigh: { value: new THREE.Color() }, uBeanMetal: { value: 0.85 }, uBeanGold: { value: 0.62 },
+      uBeanT: { value: new THREE.Vector2(-1, -1) }, uBeanX: { value: new THREE.Vector2(0.5, 0.5) },
     },
   });
   const trailScene = new THREE.Scene(); trailScene.add(new THREE.Mesh(quad, trailMat));
@@ -339,6 +355,7 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
   }
 
   // ---------- loop ----------
+  let beanUntil = -1;
   let visible = true, introStart = -1, clockT = 0, last = performance.now(), dirty = true, wasIdle = false;
   new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(host);
   function resize() {
@@ -368,6 +385,7 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
     if (hovering && (speed > 0.01 || holding)) lastActivity = clockT;
 
     const idle = !hovering && clockT - lastActivity > 6 / Math.max(params.decay, 0.05);
+    if (clockT < beanUntil) dirty = true;   // keep drawing while the beans open out
     if (!idle) {
       const u = trailMat.uniforms;
       u.uPrev.value = rtB.texture; u.uCursor.value.copy(cur); u.uPrevCursor.value.copy(prev);
@@ -401,7 +419,15 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
     dirty = true;
   }
   applyParams();
-  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams,
+  // which: 0 = the pile in the chest, 1 = the beans on the ground; x = where the hand crossed them (client px)
+  function openBeans(which, x) {
+    const r = host.getBoundingClientRect(), u = mainMat.uniforms;
+    if ((which ? u.uBeanT.value.y : u.uBeanT.value.x) >= 0) return;
+    const ux = Math.min(Math.max((x - r.left) / r.width, 0), 1);
+    if (which) { u.uBeanT.value.y = clockT; u.uBeanX.value.y = ux; } else { u.uBeanT.value.x = clockT; u.uBeanX.value.x = ux; }
+    beanUntil = clockT + 2.6; dirty = true;
+  }
+  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams, openBeans,
     drive(x, y) { move(x, y); hovering = true; }, release() { hovering = false; holding = false; } };   // the crest's unseen hand (tools/pantheon.html)
 })();
 </script>
@@ -554,8 +580,8 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
   const CP_DEFAULTS = { size: 0.89, rest: 0.92, tone: 1.07, grain: 0.09, satin: 0.48, sparkle: 0.45,
                         lift: 0.7, grow: 0.08, tilt: 1, shBlur: 6.5, shDist: 1, shAlpha: 0 };
   const CP = { ...CP_DEFAULTS };
-  // crest box in % of the relief: desktop 420 px wide at y 300 of 1086 x 1448; phone 640 px wide at y 700 of 1086 x 2353
-  const BOX = window.DM_MOBILE ? { cx: 50, cy: 29.749, w: 58.932, h: 19.040 } : { cx: 50, cy: 17.265, w: 38.674, h: 20.304 };
+  // crest box in % of the relief: desktop 420 px wide at y 250 of 1086 x 1308; phone 640 px wide at y 700 of 1086 x 2353
+  const BOX = window.DM_MOBILE ? { cx: 50, cy: 29.749, w: 58.932, h: 19.040 } : { cx: 50, cy: 19.113, w: 38.674, h: 22.477 };
   function applyCP() {
     const w = BOX.w * CP.size, h = BOX.h * CP.size;
     wrap.style.width = w + '%'; wrap.style.height = h + '%';
@@ -631,7 +657,7 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
 }
 .pantheon canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 2; }
 .pantheon-cap {
-  position: absolute; left: 0; right: 0; bottom: 6vh; z-index: 3; text-align: center; pointer-events: none; color: #4a3a2a;
+  position: absolute; left: 0; right: 0; bottom: 13vh; z-index: 3; text-align: center; pointer-events: none; color: #4a3a2a;
   opacity: 0; transform: translateY(8px); transition: opacity .5s cubic-bezier(.22,.85,.3,1), transform .6s cubic-bezier(.22,.85,.3,1);
 }
 .pantheon-cap.on { opacity: 1; transform: none; }
@@ -661,7 +687,7 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
   // each metal: shadow, body, highlight
   const FOILS = {
     gold:   ['#3f2a0c', '#b98a35', '#fff1c8'],
-    silver: ['#2f3236', '#a9adb4', '#ffffff'],
+    silver: ['#3a3d42', '#b7bbc2', '#ffffff'],
     rose:   ['#55291f', '#c98872', '#fff0ea'],
     copper: ['#43200e', '#b56a38', '#ffd9b5'],
   };
@@ -708,17 +734,17 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
       float env = smoothstep(-0.35, 0.85, R.y * 0.8 - R.x * 0.25 + 0.15);
       float lum = dot(face.rgb, vec3(0.299, 0.587, 0.114));
       // the carving's own light and shade decides most of it (deep in the cuts, bright on the crests); the reflection the rest
-      float lc = clamp((lum - 0.58) / 0.36, 0.0, 1.0);
-      vec3 metal = mix(uDeep, uBody, smoothstep(0.0, 1.0, lc * 0.7 + env * 0.4));
-      metal = mix(metal, uHigh, pow(lc, 5.0) * 0.45 * (0.4 + 0.6 * env));
-      metal += uHigh * (pow(nh, 14.0) * 0.4 + pow(nh, 110.0) * 1.4);
-      metal *= 0.82 + 0.3 * max(ndl, 0.0);
+      float lc = clamp((lum - 0.6) / 0.36, 0.0, 1.0);
+      vec3 metal = mix(uDeep, uBody, smoothstep(0.0, 1.0, lc * 0.62 + env * 0.32));
+      metal = mix(metal, uHigh, pow(lc, 5.5) * 0.32 * (0.4 + 0.6 * env));
+      metal += uHigh * (pow(nh, 16.0) * 0.26 + pow(nh, 120.0) * 0.85);
+      metal *= 0.8 + 0.24 * max(ndl, 0.0);
       // the foil comes in as a band of light sweeping up the card
       float sweep = 1.0 - smoothstep(uSweep - 0.16, uSweep, vUv.y);           // revealed below the band
       float band = exp(-pow((vUv.y - uSweep) * 9.0, 2.0)) * (1.0 - smoothstep(1.0, 1.2, uSweep));
       float m = nm.a * uFoil * sweep;
       vec3 col = mix(paper, metal, m) + uHigh * band * nm.a * uFoil * 0.35;
-      col = (1.0 - exp(-col * 1.5)) / (1.0 - exp(-1.5));
+      col = mix(col, (1.0 - exp(-col * 1.5)) / (1.0 - exp(-1.5)), 1.0 - m * 0.5);   // paper keeps its roll-off; the metal keeps its depth
       gl_FragColor = vec4(col * face.a, face.a);
     }`;
   const SS = `
@@ -798,11 +824,11 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
   addEventListener('resize', size); size();
   // the fan: each card turns about a point far below the middle card, like a hand of cards
   function fanPose(i) {
-    const a = (mid - i) * 0.12, R = ch * 3.1, cy = H * 0.06;
+    const a = (mid - i) * 0.12, R = ch * 3.1, cy = H * 0.13;
     return { x: -R * Math.sin(a), y: cy - R * (1 - Math.cos(a)), rz: a, z: -Math.abs(i - mid) * 14 + (i > mid ? 3 : 0) };
   }
   // the pile they turn up onto, in the middle
-  function pilePose(i) { return { x: (i - mid) * 3, y: H * 0.04 - (cards.length - i) * 1.5, rz: ((i * 37) % 7 - 3) * 0.006, z: i * 1.5 }; }
+  function pilePose(i) { return { x: (i - mid) * 3, y: H * 0.11 - (cards.length - i) * 1.5, rz: ((i * 37) % 7 - 3) * 0.006, z: i * 1.5 }; }
 
   // ---------- the deal ----------
   const ease = {
@@ -897,69 +923,44 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
   window.DM_PANTHEON = { deal, get dealt() { return dealt; } };
 })();
 
-// ---------- the crest's errand: an unseen hand carries the gold down the page ----------
+// ---------- the crest's errand: an unseen hand lets the gold run straight down the page, like water ----------
 (() => {
   if (window.DM_MOBILE) return;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // waypoints in the desktop relief's own pixels (1086 x 1448): from the crest, through the beans in the chest, along the beans on the ground, off the bottom
-  const PTS = [
-    [543, 300], [540, 470], [520, 640],
-    [330, 735], [760, 760], [300, 800], [740, 820], [520, 800],
-    [520, 940], [600, 1040],
-    [190, 1120], [860, 1150], [240, 1170], [520, 1200],
-    [520, 1448], [520, 1700],
-  ];
-  // Catmull-Rom through the waypoints, then evenly by length
-  function spline(P, n) {
-    const out = [];
-    for (let i = 0; i < P.length - 1; i++) {
-      const p0 = P[Math.max(i - 1, 0)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(i + 2, P.length - 1)];
-      for (let k = 0; k < n; k++) {
-        const t = k / n, t2 = t * t, t3 = t2 * t;
-        out.push([0, 1].map(j => 0.5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3)));
-      }
-    }
-    out.push(P[P.length - 1]);
-    const len = [0];
-    for (let i = 1; i < out.length; i++) len.push(len[i - 1] + Math.hypot(out[i][0] - out[i - 1][0], out[i][1] - out[i - 1][1]));
-    return { pts: out, len, total: len[len.length - 1] };
-  }
-  const path = spline(PTS, 24);
-  function at(s) {
-    const L = s * path.total, len = path.len; let lo = 0, hi = len.length - 1;
-    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (len[m] < L) lo = m; else hi = m; }
-    const f = (L - len[lo]) / Math.max(len[hi] - len[lo], 1e-6), a = path.pts[lo], b = path.pts[hi];
-    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
-  }
-  const DUR = 7.2;
+  const PILE = 705, GROUND = 1085;          // rows of the desktop relief (1086 x 1308) where the hand meets the beans
   let run = null;
   function start() {
     if (run || !window.DM_RELIEF || !window.DM_RELIEF.drive) return;
-    if (reduce) { document.getElementById('pantheon').scrollIntoView(); window.DM_PANTHEON && DM_PANTHEON.deal(); return; }
+    const relief = document.getElementById('relief'), sec = document.getElementById('pantheon');
+    if (reduce) { DM_RELIEF.openBeans(0, innerWidth / 2); DM_RELIEF.openBeans(1, innerWidth / 2); sec.scrollIntoView(); window.DM_PANTHEON && DM_PANTHEON.deal(); return; }
+    const c = document.getElementById('crestWrap').getBoundingClientRect();
+    const x = c.left + c.width / 2;
+    const y0 = scrollY + c.top + c.height * 0.55;
+    const sr = sec.getBoundingClientRect();
+    const y1 = scrollY + sr.top + sr.height * 0.42;
+    // about 300 px a second, never rushed and never dragging
+    const dur = Math.min(Math.max((y1 - y0) / 300, 4.2), 6.8);
     window.DM_SEQ = true;
-    run = { t0: performance.now(), stop: false };
-    const relief = document.getElementById('relief');
+    run = { t0: performance.now(), stop: false, dealt: false };
     const cancel = () => { if (run) run.stop = true; };
     addEventListener('wheel', cancel, { once: true, passive: true });
     addEventListener('keydown', cancel, { once: true });
     const step = now => {
       if (!run) return;
-      const k = Math.min((now - run.t0) / 1000 / DUR, 1);
-      // slow start, an even glide through the beans, slowing again at the end
-      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-      const s = 0.12 * k + 0.88 * e;
-      const [ix, iy] = at(s);
-      const r = relief.getBoundingClientRect(), sc = r.width / 1086;
-      const pageY = scrollY + r.top + iy * sc;
-      // the page glides along, keeping the unseen hand a little above the middle of the screen
-      if (!run.stop) scrollTo(0, Math.max(0, pageY - innerHeight * 0.48));
-      const rr = relief.getBoundingClientRect();
-      if (iy < 1448) DM_RELIEF.drive(rr.left + ix * sc, rr.top + iy * sc); else DM_RELIEF.release();
-      if (k >= 0.86 && window.DM_PANTHEON) DM_PANTHEON.deal();
+      const k = Math.min((now - run.t0) / 1000 / dur, 1);
+      // water: gathers itself, runs evenly, eases into the cards
+      const s = 0.65 * (0.5 - 0.5 * Math.cos(Math.PI * k)) + 0.35 * (k < 0.12 ? k * k / 0.24 : k - 0.06) / 0.94;
+      const py = y0 + (y1 - y0) * Math.min(Math.max(s, 0), 1);
+      if (!run.stop) scrollTo(0, Math.max(0, py - innerHeight * 0.46));
+      const cy = py - scrollY, r = relief.getBoundingClientRect(), iy = (cy - r.top) / (r.width / 1086);
+      if (cy < r.bottom) DM_RELIEF.drive(x, cy); else DM_RELIEF.release();
+      if (iy > PILE) DM_RELIEF.openBeans(0, x);
+      if (iy > GROUND) DM_RELIEF.openBeans(1, x);
+      if (!run.dealt && cy > sec.getBoundingClientRect().top + innerHeight * 0.05) { run.dealt = true; window.DM_PANTHEON && DM_PANTHEON.deal(); }
       if (k < 1 && !run.stop) requestAnimationFrame(step);
       else {
         DM_RELIEF.release(); window.DM_SEQ = false;
-        if (!run.stop) document.getElementById('pantheon').scrollIntoView({ behavior: 'smooth' });
+        DM_RELIEF.openBeans(0, x); DM_RELIEF.openBeans(1, x);
         if (window.DM_PANTHEON) DM_PANTHEON.deal();
         run = null;
       }

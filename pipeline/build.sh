@@ -44,3 +44,4 @@ PY
 
 # side paper for wide screens (continues the relief past its left and right edges)
 python3 "$ROOT/tools/make_wall_side.py"
+python3 "$ROOT/tools/trim_relief.py"   # frame bottom up to just below the beans (desktop maps and the side paper)
