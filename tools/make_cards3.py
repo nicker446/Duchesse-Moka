@@ -11,7 +11,7 @@ out = root / 'site/cards'; out.mkdir(exist_ok=True)
 chk = root / 'build/cards3_check'; chk.mkdir(parents=True, exist_ok=True)
 H = 960
 # per card tweaks: detail threshold, extra rows to leave out at the top of the emblem zone
-TUNE = {'aphrodite': {'pct': 38, 'close': 9}, 'zeus': {'pct': 58, 'close': 3}, 'hermes': {'pct': 55, 'close': 4, 'x': .065}}
+TUNE = {'dionysus': {'thr': .019, 'close': 5}, 'apollo': {'thr': .02, 'close': 4, 'keep_big_holes': True}, 'aphrodite': {'thr': .02, 'close': 4}}
 
 def cut(p):
     a = np.asarray(Image.open(p).convert('RGB')).astype(np.float32) / 255
@@ -35,6 +35,58 @@ def plaque_row(L, A):
     a, b = sorted([top, bot])
     return (int(h * .66) + a, int(h * .66) + b)
 
+import cv2
+
+def snap(rgb, L, m, allowed):
+    """Move the rough mask's edge onto the emblem's real outline: a watershed between 'surely emblem' and 'surely paper',
+    run on the picture with its light and shade drawn up, so the boundary settles on the strongest edge in between."""
+    fg = nd.binary_erosion(m, iterations=6)
+    bg = ~nd.binary_dilation(m, iterations=9) | ~allowed
+    markers = np.zeros(L.shape, np.int32); markers[bg] = 1; markers[fg] = 2
+    g = cv2.createCLAHE(clipLimit=3.0, tileGridSize=(8, 8)).apply((np.clip(L, 0, 1) * 255).astype(np.uint8))
+    g = cv2.GaussianBlur(g, (0, 0), 0.8)
+    cv2.watershed(cv2.cvtColor(g, cv2.COLOR_GRAY2BGR), markers)
+    out = markers == 2
+    out = nd.binary_fill_holes(out) & ~(nd.binary_fill_holes(out) & ~out & big_holes(out))
+    return out & allowed
+
+def big_holes(m):
+    holes = nd.binary_fill_holes(m) & ~m
+    lab, n = nd.label(holes)
+    if not n: return holes
+    sz = nd.sum(holes, lab, range(1, n + 1))
+    return np.isin(lab, [i + 1 for i, v in enumerate(sz) if v >= 0.004 * m.size])
+
+def trace(m, sigma=2.2, ss=4):
+    """Like a pen tool: follow each outline, smooth it into an even curve, and fill it back in, anti-aliased."""
+    h, w = m.shape
+    cs, hier = cv2.findContours(m.astype(np.uint8), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+    big = np.zeros((h * ss, w * ss), np.uint8)
+    if hier is None: return np.zeros((h, w), np.float32)
+    for i, c in enumerate(cs):
+        pts = c[:, 0, :].astype(np.float32)
+        if len(pts) < 12: continue
+        k = max(3, int(sigma * 3))
+        pad = np.concatenate([pts[-k:], pts, pts[:k]])
+        pts = np.stack([nd.gaussian_filter1d(pad[:, j], sigma)[k:-k] for j in (0, 1)], 1)
+        poly = np.round((pts + .5) * ss - .5).astype(np.int32)
+        hole = hier[0][i][3] >= 0
+        cv2.fillPoly(big, [poly], 0 if hole else 255, lineType=cv2.LINE_8)
+    # outer shapes first, then holes on top (fillPoly order above already respects CCOMP: parents come before children)
+    small = cv2.resize(big, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+    return small
+
+def outline(name, rgb, A, mask):
+    """Check image: the card at 2x with the foil edge drawn in red."""
+    h, w = mask.shape
+    vis = (np.dstack([rgb * A[..., None] + .23 * (1 - A[..., None])]) * 255).astype(np.uint8)
+    vis = cv2.resize(vis, (w * 2, h * 2), interpolation=cv2.INTER_CUBIC)
+    mk = cv2.resize(mask, (w * 2, h * 2), interpolation=cv2.INTER_LINEAR)
+    edge = (mk > .5).astype(np.uint8)
+    edge = edge - cv2.erode(edge, np.ones((3, 3), np.uint8))
+    vis[edge > 0] = (230, 40, 40)
+    Image.fromarray(vis).save(chk / f'{name}_edge.png')
+
 for p in sorted((root / 'assets/cards3').glob('dm3_*.png')):
     name = p.stem.replace('dm3_', '')
     im = cut(p); im.save(out / f'{name}.webp', quality=88, method=6)
@@ -54,28 +106,28 @@ for p in sorted((root / 'assets/cards3').glob('dm3_*.png')):
         mask = np.zeros_like(L)
     else:
         p0, p1 = plaque_row(L, A)
-        det = nd.gaussian_filter(np.abs(L - nd.gaussian_filter(L, 6)), 3)
-        thr = np.percentile(det[A > .5], TUNE.get(name, {}).get('pct', 50))
-        roi = np.zeros_like(L, bool)
-        xm = TUNE.get(name, {}).get('x', .14)
-        roi[int(h * .13):p0 - int(h * .03), int(w * xm):int(w * (1 - xm))] = True
+        # the emblem: wherever the paper is clearly lighter or darker than the flat paper around it (the relief's lit and shaded
+        # faces), closed up, then every outline it draws is filled. Gaps between parts stay paper because nothing closes them.
+        cfg = TUNE.get(name, {})
         inner = nd.distance_transform_edt(A > .5) > w * .062      # keep clear of the embossed inner border
-        m = (det > thr) & roi & inner
-        m = nd.binary_closing(m, iterations=TUNE.get(name, {}).get('close', 5))
-        # fill only small holes (gaps in the carving); open spaces like the inside of the lyre stay paper
-        holes = nd.binary_fill_holes(m) & ~m
-        hl, hn = nd.label(holes)
-        if hn:
-            hs = nd.sum(holes, hl, range(1, hn + 1))
-            m = m | np.isin(hl, [i + 1 for i, v in enumerate(hs) if v < 0.004 * h * w])
-        m = nd.binary_opening(m, iterations=2)
+        Ls = cv2.GaussianBlur(L, (0, 0), 1.3)
+        paper = nd.median_filter(np.where(inner, L, np.median(L[inner])), size=41)
+        m = (np.abs(Ls - paper) > cfg.get('thr', .028)) & inner
+        m[p0 - int(h * .025):] = False
+        m[:int(h * .1)] = False
+        m = nd.binary_closing(m, iterations=cfg.get('close', 3))
+        if cfg.get('keep_big_holes'):
+            m = m | (nd.binary_fill_holes(m) & ~m & ~big_holes(m))   # small gaps filled, open spaces (inside the lyre) stay paper
+        else:
+            m = nd.binary_fill_holes(m)
         lab, nlab = nd.label(m)
         if nlab:
-            sizes = nd.sum(m, lab, range(1, nlab + 1))
-            keep = [i + 1 for i, sz in enumerate(sizes) if sz > 0.12 * sizes.max()]
-            m = np.isin(lab, keep)
-        m = nd.binary_dilation(m, iterations=2) & inner
-        mask = np.clip(nd.gaussian_filter(m.astype(np.float32), 1.4), 0, 1) * (A > .5)
+            sz = nd.sum(m, lab, range(1, nlab + 1))
+            m = np.isin(lab, [i + 1 for i, v in enumerate(sz) if v > 400])
+        m = nd.binary_opening(m, iterations=1) & inner
+        m = nd.binary_erosion(m, iterations=2)    # off the cast shadow, onto the relief's own edge
+        mask = trace(m) * (A > .5)
+        outline(name, rgb, A, mask)
         print(name, 'plaque rows', p0, p1, 'centre', round((p0 + p1) / 2 / h, 3), 'foil share', round(float(mask.mean()), 3))
     nm = np.dstack([(n * .5 + .5), mask])
     Image.fromarray((nm * 255 + .5).astype(np.uint8)).save(out / f'{name}_nm.webp', quality=92, method=6)
