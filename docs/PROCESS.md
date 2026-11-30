@@ -40,6 +40,12 @@
 - **电脑版构图（v30 起）**：浮雕宽 `min(100%, 100dvh × 1086 / 830)`，第一屏刚好显示到原图第 830 行（豆堆露全），等比缩放、居中，可往下滚。
 - **两侧纸面（v31 起）**：宽屏时两侧露出的部分由 `tools/make_wall_side.py` 生成的 `wall_l.jpg` / `wall_r.jpg` 补上。纸纹取自原图宝箱下方的空白纸面，用汉宁窗把随机小块无缝拼合；亮度在接缝处逐行等于浮雕最外一列，往外约 40 像素内过渡成平滑纸色，避免把披风贴边的影子横向拉长。用 `main::before/::after` 贴在浮雕两边，高度和浮雕一致，所以纸纹大小跟浮雕同比例。手机版不显示。换底图后要重跑这个脚本（`build.sh` 最后一步已包含）。
 
+### 菜单：扇形发牌（v34）
+- 点品牌字的字身（`onLetters` 判定）打开；`window.DM_MENU.open/close`。卡片是 `position: fixed` 的一层，盖在浮雕上，不模糊背景。
+- 扇形：每张卡绕卡片下方 2.4 倍卡高处的点旋转（`transform-origin: 50% 240%`），离当前卡每差一张转 9–10°；收拢时缩到 0.16 并平移到品牌字中心（补偿了旋转中心带来的位移 `translateY(-159.6%)`）。
+- 卡片图来自 ChatGPT（提示词要点：blind embossed、white on white、raking light、Greek key arched frame、Art Nouveau、empty cartouche、no text），同一对话里逐张生成以保持一致。
+- 改菜单只改 `tools/menu_deck.html`，再跑 `python3 tools/add_menu.py && bash tools/make_preview.sh && python3 tools/make_tuner.py`。
+
 ## 4. 调色台（原涂色工具）
 
 - 地址：https://claude.ai/artifact/HnATqdzQ6qK1j2P3cKz9mw 。页面是 `site/tuner.html`，由 `tools/make_tuner.py` 把 `site/index.html`（固定电脑版布局）和 `tools/tuner_panel.html` 拼起来。网站改了以后要重新生成并重新发布。

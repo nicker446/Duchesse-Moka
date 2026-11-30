@@ -1,0 +1,188 @@
+<!-- ===== the menu: tap the crest, six embossed paper cards fan out of it (added by tools/add_menu.py) ===== -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">
+<style>
+/* no frosted glass: the relief stays sharp behind; only a faint warm shade at the edges so the paper reads */
+.deck { position: fixed; inset: 0; z-index: 30; pointer-events: none; visibility: hidden; }
+.deck.on { pointer-events: auto; visibility: visible; }
+.deck-shade { position: absolute; inset: 0; opacity: 0; transition: opacity .6s ease;
+  background: radial-gradient(120% 90% at 50% 45%, rgba(60,42,22,0) 40%, rgba(60,42,22,.22) 100%); }
+.deck.open .deck-shade { opacity: 1; }
+.card {
+  --h: min(41vh, 78vw); --w: calc(var(--h) * 2 / 3);
+  position: absolute; left: 50%; top: var(--fy, 57%); width: var(--w); height: var(--h);
+  margin: calc(var(--h) / -2) 0 0 calc(var(--w) / -2);
+  padding: 0; border: 0; background: #efe9df center / cover no-repeat; border-radius: 3px; cursor: pointer;
+  transform-origin: 50% 240%;
+  box-shadow: 0 1px 1px rgba(70,50,28,.18), 0 8px 18px -8px rgba(70,50,28,.45), 0 28px 50px -24px rgba(70,50,28,.45);
+  transition: transform .75s cubic-bezier(.2,.85,.25,1.04), opacity .16s ease, box-shadow .4s ease;
+  -webkit-tap-highlight-color: transparent; outline: none;
+}
+.card::after { /* the paper's own light: a soft sheen from the upper left */
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(135deg, rgba(255,252,246,.22), rgba(255,252,246,0) 45%, rgba(90,64,36,.08));
+}
+.card-name { position: absolute; left: 0; right: 0; bottom: 7.2%; text-align: center; pointer-events: none;
+  font: 600 calc(var(--h) * .052)/1 "Cormorant Garamond", "Times New Roman", serif; letter-spacing: .22em; padding-left: .22em;
+  color: #e6ddcf; text-shadow: -1px -1px 0 rgba(255,253,248,.9), 1px 1px 1px rgba(92,68,40,.45); }
+.card:focus-visible { outline: 2px solid #b08d57; outline-offset: 4px; }
+.card.active { box-shadow: 0 1px 1px rgba(70,50,28,.2), 0 14px 26px -10px rgba(70,50,28,.5), 0 46px 70px -30px rgba(70,50,28,.55); }
+.slip {
+  position: absolute; left: 50%; bottom: max(3vh, env(safe-area-inset-bottom)); width: min(88vw, 460px); transform: translate(-50%, 24px);
+  padding: 16px 22px 18px; box-sizing: border-box; text-align: center; opacity: 0;
+  background: #efe9df url("wall_r.jpg") 30% 40% / 260% auto; border-radius: 3px; color: #4a3a2a;
+  box-shadow: 0 1px 1px rgba(70,50,28,.18), 0 10px 22px -10px rgba(70,50,28,.45);
+  z-index: 20; transition: opacity .5s ease .35s, transform .6s cubic-bezier(.2,.85,.25,1) .35s;
+}
+.deck.open .slip { opacity: 1; transform: translate(-50%, 0); }
+.slip-latin { font: italic 500 13px/1 "Cormorant Garamond", serif; letter-spacing: .3em; color: #8a6f4c; }
+.slip-name { margin: 6px 0 4px; font: 600 22px/1.2 "Songti SC", "STSong", "Noto Serif SC", serif; letter-spacing: .12em; }
+.slip-roast { font: 500 12px/1.4 -apple-system, "PingFang SC", sans-serif; letter-spacing: .1em; color: #8a6f4c; }
+.slip-notes { margin-top: 8px; font: 15px/1.6 "Songti SC", "STSong", serif; color: #5a4632; }
+.slip-dots { display: flex; justify-content: center; gap: 7px; margin-top: 10px; }
+.slip-dots i { width: 5px; height: 5px; border-radius: 50%; background: #cdbfa9; transition: background .3s; }
+.slip-dots i.on { background: #9a7a4c; }
+.deck-close { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 14px; width: 40px; height: 40px; border-radius: 50%;
+  border: 0; cursor: pointer; opacity: 0; transition: opacity .4s ease .5s; color: #6b5640; font: 22px/40px "Cormorant Garamond", serif;
+  background: #efe9df; box-shadow: 0 1px 1px rgba(70,50,28,.2), 0 6px 14px -6px rgba(70,50,28,.45); }
+.deck.open .deck-close { opacity: 1; }
+.menu-open { position: absolute; left: 50%; top: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.menu-open:focus { clip: auto; width: auto; height: auto; padding: 6px 10px; transform: translateX(-50%); }
+@media (min-width: 821px) {
+  .card { --h: min(41vh, 380px); }
+  .deck { --fy: 57%; }
+  .slip { bottom: 2.5vh; padding: 12px 22px 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .card, .slip { transition-duration: .01s; } }
+</style>
+<button class="menu-open" id="menuOpen" type="button">打开咖啡菜单</button>
+<div class="deck" id="deck" role="dialog" aria-modal="true" aria-label="咖啡菜单" aria-hidden="true">
+  <div class="deck-shade"></div>
+  <div id="deckCards"></div>
+  <div class="slip" aria-live="polite">
+    <div class="slip-latin" id="slipLatin"></div>
+    <div class="slip-name" id="slipName"></div>
+    <div class="slip-roast" id="slipRoast"></div>
+    <div class="slip-notes" id="slipNotes"></div>
+    <div class="slip-dots" id="slipDots"></div>
+  </div>
+  <button class="deck-close" id="deckClose" type="button" aria-label="收起菜单">×</button>
+</div>
+<script>
+(() => {
+  // placeholder menu copy: names are the gods, flavours to be replaced with the real line-up
+  const COFFEES = [
+    { k: 'apollo',    latin: 'APOLLO',    name: '阿波罗',     roast: '浅烘 · 水洗',     notes: '柑橘、茉莉、蜂蜜的明亮' },
+    { k: 'aphrodite', latin: 'APHRODITE', name: '阿佛洛狄忒', roast: '浅中烘 · 蜜处理', notes: '玫瑰、荔枝、红糖' },
+    { k: 'athena',    latin: 'ATHENA',    name: '雅典娜',     roast: '中烘 · 招牌拼配', notes: '榛果、焦糖、橄榄油般的顺滑' },
+    { k: 'zeus',      latin: 'ZEUS',      name: '宙斯',       roast: '深烘 · 意式',     notes: '黑巧克力、雪松、微微烟熏' },
+    { k: 'dionysus',  latin: 'DIONYSUS',  name: '狄俄尼索斯', roast: '中烘 · 日晒',     notes: '红酒、黑莓、可可' },
+    { k: 'hermes',    latin: 'HERMES',    name: '赫尔墨斯',   roast: '中深烘 · 浓缩',   notes: '太妃、烤杏仁、短促回甘' },
+  ];
+  const $ = id => document.getElementById(id);
+  const deck = $('deck'), box = $('deckCards');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cards = COFFEES.map((c, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'card'; b.style.backgroundImage = `url("cards/${c.k}.jpg")`;
+    b.setAttribute('aria-label', c.name + ' ' + c.latin);
+    const n = document.createElement('span'); n.className = 'card-name'; n.textContent = c.latin; b.appendChild(n);
+    b.addEventListener('click', e => { e.stopPropagation(); if (moved) return; if (i !== active) show(i); });
+    box.appendChild(b);
+    const d = document.createElement('i'); $('slipDots').appendChild(d);
+    return b;
+  });
+  const dots = [...$('slipDots').children];
+  const START = 2; let active = START, isOpen = false, from = { x: 0, y: 0 }, timers = [];
+  const clear = () => { timers.forEach(clearTimeout); timers = []; };
+
+  // where a card sits in the fan, k steps from the front card
+  function fanT(k) {
+    const step = innerWidth > 820 ? 9 : 10;
+    const a = k * step, lift = k === 0 ? -3 : Math.abs(k) * 1.2;
+    return `translateY(${lift}%) rotate(${a}deg)`;
+  }
+  // folded into the crest: small, upright, at the crest's centre
+  function crestT(i) {
+    return `translate(${from.x}px, ${from.y}px) translateY(-159.6%) rotate(${(i - 2.5) * 1.5}deg) scale(.16)`;
+  }
+  function layout() {
+    cards.forEach((c, i) => {
+      const k = i - active;
+      c.style.transform = fanT(k);
+      c.style.zIndex = 10 - Math.abs(k) * 2 + (k < 0 ? 1 : 0);
+      c.style.opacity = Math.abs(k) > 3 ? 0 : 1;
+      c.classList.toggle('active', k === 0);
+      c.tabIndex = k === 0 ? 0 : -1;
+    });
+    fill();
+  }
+  function fill() {
+    const c = COFFEES[active];
+    $('slipLatin').textContent = c.latin; $('slipName').textContent = c.name;
+    $('slipRoast').textContent = c.roast; $('slipNotes').textContent = c.notes;
+    dots.forEach((d, i) => d.classList.toggle('on', i === active));
+  }
+  function show(i) { active = Math.max(0, Math.min(cards.length - 1, i)); layout(); }
+
+  let byKey = false;
+  function open(rect) {
+    if (isOpen) return; isOpen = true; clear();
+    // the crest's centre, relative to the fan's centre
+    const r = rect || document.getElementById('crestWrap').getBoundingClientRect();
+    const c0 = cards[0].getBoundingClientRect();
+    deck.classList.add('on'); deck.setAttribute('aria-hidden', 'false');
+    const fx = innerWidth / 2, fy = parseFloat(getComputedStyle(cards[0]).top);
+    from = { x: r.left + r.width / 2 - fx, y: r.top + r.height / 2 - fy };
+    cards.forEach((c, i) => { c.style.transition = 'none'; c.style.transform = crestT(i); c.style.opacity = 0; c.style.zIndex = i; });
+    void deck.offsetWidth;
+    deck.classList.add('open');
+    active = START; fill();
+    // dealt one by one: the back of the fan first, the front card last and on top
+    const order = cards.map((_, i) => i).sort((a, b) => Math.abs(b - active) - Math.abs(a - active));
+    order.forEach((i, n) => timers.push(setTimeout(() => {
+      const c = cards[i]; c.style.transition = '';
+      const k = i - active;
+      c.style.transform = fanT(k); c.style.opacity = Math.abs(k) > 3 ? 0 : 1;
+      c.style.zIndex = 10 - Math.abs(k) * 2 + (k < 0 ? 1 : 0);
+      if (n === order.length - 1) timers.push(setTimeout(() => { layout(); if (byKey) cards[active].focus({ preventScroll: true }); }, 400));
+    }, reduce ? 0 : 60 + n * 90)));
+  }
+  function close() {
+    if (!isOpen) return; isOpen = false; clear(); const wasKey = byKey; byKey = false;
+    deck.classList.remove('open');
+    const order = cards.map((_, i) => i).sort((a, b) => Math.abs(a - active) - Math.abs(b - active));
+    order.forEach((i, n) => timers.push(setTimeout(() => {
+      const c = cards[i]; c.style.transform = crestT(i); c.style.opacity = 0;
+    }, reduce ? 0 : n * 60)));
+    timers.push(setTimeout(() => { deck.classList.remove('on'); deck.setAttribute('aria-hidden', 'true'); if (wasKey) $('menuOpen').focus({ preventScroll: true }); }, reduce ? 50 : 900));
+  }
+  window.DM_MENU = { open, close, get isOpen() { return isOpen; } };
+
+  $('menuOpen').addEventListener('click', () => { byKey = true; open(); });
+  $('deckClose').addEventListener('click', e => { e.stopPropagation(); close(); });
+  deck.addEventListener('click', e => { if (e.target === deck || e.target.classList.contains('deck-shade') || e.target === box) close(); });
+  addEventListener('keydown', e => {
+    if (!isOpen) return;
+    if (e.key === 'Escape') close();
+    else if (e.key === 'ArrowRight') show(active + 1);
+    else if (e.key === 'ArrowLeft') show(active - 1);
+  });
+  // swipe the fan round
+  let sx = null, moved = false;
+  deck.addEventListener('pointerdown', e => { sx = e.clientX; moved = false; });
+  deck.addEventListener('pointermove', e => { if (sx !== null && Math.abs(e.clientX - sx) > 12) moved = true; });
+  deck.addEventListener('pointerup', e => {
+    if (sx === null) return; const dx = e.clientX - sx; sx = null;
+    if (Math.abs(dx) > 40) show(active + (dx < 0 ? 1 : -1));
+    setTimeout(() => { moved = false; }, 0);
+  });
+  deck.addEventListener('wheel', e => {
+    if (Math.abs(e.deltaX) + Math.abs(e.deltaY) < 30 || deck._wl) return;
+    deck._wl = 1; setTimeout(() => { deck._wl = 0; }, 350);
+    show(active + ((e.deltaX || e.deltaY) > 0 ? 1 : -1));
+  }, { passive: true });
+  // warm the images so the first deal is not empty paper
+  COFFEES.forEach(c => { const im = new Image(); im.src = `cards/${c.k}.jpg`; });
+})();
+</script>
