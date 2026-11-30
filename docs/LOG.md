@@ -314,3 +314,34 @@
     - Faster, because the pile now leaves the screen sooner: 280 steps a second, bean growth 0.46, drop radius 0.022. The pile is nearly all gold by about 1 s.
     - The panels' ink (scheme C) keeps its pace (×0.42).
   - **Test**: page-clock screenshots and scroll sampling, no errors. Site published as choose v3.
+- **Choose page v4**: 落合's requests:
+  - In B, shorten the wait between the frame rising and the figure rising.
+  - The gold should follow the reader. At the top the crest is gold. Scrolling down, it drains like a funnel into the beans in the chest. Further down it moves into Apollo's sun and beans, then into Dionysus's scales and the goddess's urn. It runs back when scrolling up.
+  - Remove the hover-gold on the beans.
+  - **B**: the figure's plaster level now sinks over p 0.1–0.85 (was 0.26–0.95), starting at 1.0 (was 1.08). The frame's runs over 0–0.5. Each panel lasts 3.2 s (was 3.6).
+  - **Gilded parts**: new `tools/make_gold_assets.py` writes `site/gold.png`.
+    - R holds the parts, drawn on the original figure pictures over each figure's own alpha:
+      - Apollo's sun: the disc's rim, r 112–130 around (970, 210), and the rays out to r 258, with the ribbon and shoulder left out.
+      - Apollo's four floating beans: the separate alpha components by his hand.
+      - Dionysus's scales, the urn with its beans, and the beans in Athena's arms: polygons that keep the hands out.
+    - SAM would have needed a torch environment that isn't installed. I didn't install one; the polygons were placed from zoomed crops on a grid.
+    - The parts are placed exactly as `place_figures` places the figures; the chest's pile and floor beans come from mask G.
+    - G is the fill order (from where a pour lands) and B the drain order (towards where it leaves). Both are distances that are cheaper downhill, plus a slow noise, so the fronts spread like a liquid.
+  - **Stations and pours**:
+    - `site/cards/gold.json`: crest → pile → Apollo → middle (scales and urn) → Athena.
+    - Each station has a scroll anchor in relief rows: 0, 345, 1180, 1721 and 2215.
+    - Pours run between them: one or two each, smoothed with Catmull-Rom through 16 samples. They run from the crest's foot down onto the pile; from the pile down the chest front into the sun; from the sun and the beans to the scales and the urn; and from the scales and the urn to Athena.
+  - **Page**:
+    - Scroll position gives a station coordinate s. The gold follows behind it: eased at 2.2/s, capped at 0.85 stations/s, so it moves like a liquid and runs back on the way up.
+    - Within a stretch, the source drains over t 0.12–0.62 (in drain order), the pour's head runs 0.08–0.55 and its tail 0.45–0.92, and the target fills over 0.42–0.95 (in fill order). The wet edge is a shade deeper.
+    - The gold waits at a station until the figures it is going to have risen (panel progress above 0.8), and gold inside a panel is gated by its figure's rise.
+    - The figures' gold uses the beans' palette, normals from cardfx height, and its own light from above-left that drifts slowly.
+    - **Pour**: a thread of gold about 2 px wide, shaded like a tube (dark edges, a highlight on its lit side), shimmering along its length. A drop swells at its head and it casts a faint shadow 3/5 px down-right.
+    - **Crest**: its gold draws down into a funnel at its foot (radius × level, noisy edge). At the top of the page the crest is gold; hover still gilds it as before.
+    - The pointer no longer gilds the beans; the figures' bronze hover is unchanged.
+    - The click no longer drops ink: the glide down carries the gold with it.
+  - **Test**:
+    - Programmatic scroll to 0, 372, 1290, 1880 and 2400, then back to 1290 and 0. Each station is gilded in turn and runs back on the way up.
+    - Click run: the glide ends at scrollY 1370, and the gold waits for Apollo to rise.
+    - Phone unchanged; no errors except the local favicon.
+    - Screenshot `docs/v55_gold_follows_reader.jpg`. Site published as choose v4.

@@ -149,8 +149,14 @@ sub('''    uniform sampler2D uBase, uNormal, uMask, uTrail;''', '''    uniform s
     uniform float uProg[4];      // 0 = not there yet, 1 = finished (the baked picture)
     uniform vec4 uCard[4];       // scheme D: angle, lift (px), on, -
     uniform vec4 uCardPx[4];     // scheme D: x0, y0 (from the top), w, h in relief pixels
-    uniform float uMode, uInkOn;
-    uniform vec2 uInkLight, uTexB, uWH;''')
+    uniform float uMode, uInkOn, uGoldOn;
+    uniform vec2 uInkLight, uTexB, uWH;
+    uniform sampler2D uGold;     // r = gilded parts, g = the order they fill, b = the order they empty
+    uniform vec2 uLvl[5];        // per station: how full (0..1), and whether it is filling (0) or emptying (1)
+    uniform vec2 uSP[32];        // the pours: two of 16 points, relief pixels
+    uniform float uSS[32];       // distance along each pour at each point
+    uniform vec4 uSB[2];         // each pour's bounds
+    uniform vec3 uSH[2];         // each pour's head and tail (0..1 of its length) and its length''')
 
 PANEL = r'''      vec3 base = texture2D(uBase, vUv).rgb;
       vec3 panelAdd = vec3(0.0);
@@ -195,9 +201,9 @@ PANEL = r'''      vec3 base = texture2D(uBase, vUv).rgb;
           float frameOnly = clamp(carve - figure, 0.0, 1.0);
           float onFrame = clamp(frameOnly * 3.0, 0.0, 1.0);
           float hn = clamp(fx.g / 0.45, 0.0, 1.0);                        // the moulding's height, 0..1
-          float lvF = 1.1 - 1.4 * smoothstep(0.0, 0.55, p);              // the plaster's surface over the frame, sinking
+          float lvF = 1.1 - 1.4 * smoothstep(0.0, 0.5, p);               // the plaster's surface over the frame, sinking
           float wf = smoothstep(lvF - 0.04, lvF + 0.4, hn);
-          float lv = 1.08 - 1.3 * smoothstep(0.26, 0.95, p);             // and over the figure, a little later
+          float lv = 1.0 - 1.22 * smoothstep(0.1, 0.85, p);              // and over the figure, close behind
           float wg = smoothstep(lv - 0.04, lv + 0.3, fx.g);
           float w = mix(wg, wf, onFrame);
           float fade = 1.0 - smoothstep(0.85, 1.0, p);
@@ -225,19 +231,40 @@ PANEL = r'''      vec3 base = texture2D(uBase, vUv).rgb;
 sub('''      vec3 base = texture2D(uBase, vUv).rgb;
 ''', PANEL)
 
-sub('''      float reveal = max(trail, rip) * maskV;''', '''      float reveal = max(trail, rip) * maskV;
-      // the crest was clicked: gold soaks through the pile from the middle outwards (the ink field's red channel)
-      float inkGold = 0.0, inkFront = 0.0;
-      if (uInkOn > 0.0) {
-        float ib = texture2D(uInk, vUv).r + 0.05 * fbm(vUv * ar * 80.0);
-        inkGold = smoothstep(0.3, 0.85, ib);
-        inkFront = smoothstep(0.04, 0.32, ib) * (1.0 - smoothstep(0.4, 0.85, ib));
-        reveal = max(reveal, max(inkGold, inkFront * 0.35) * bean);
+sub('''      float reveal = max(trail, rip) * maskV;''', '''      float reveal = max(trail, rip) * maskV * (1.0 - bean);     // the pointer no longer gilds the beans
+      // the gold that follows the reader down the page
+      float goldOn = 0.0, goldFront = 0.0, lowerG = 0.0;
+      if (uGoldOn > 0.0) {
+        vec3 gd = texture2D(uGold, vUv).rgb;
+        float row = (1.0 - vUv.y) * uWH.y;
+        vec2 lv = row < 1276.0 ? uLvl[1] : row < 1796.0 ? uLvl[2] : row < 2476.0 ? uLvl[3] : uLvl[4];
+        lowerG = step(1276.0, row);
+        float part = lowerG > 0.5 ? gd.r : max(bean, gd.r);
+        float o = lv.y > 0.5 ? gd.b : gd.g;
+        float e = lv.x * 1.1 - 0.04 - o;
+        float risen = 1.0;                                                  // a panel's gold only once its figure is there
+        for (int i = 0; i < 4; i++) {
+          vec4 Rc = uRect[i];
+          if (vUv.x >= Rc.x && vUv.x <= Rc.z && vUv.y >= Rc.y && vUv.y <= Rc.w) risen = smoothstep(0.55, 0.95, uProg[i]);
+        }
+        part *= risen;
+        goldOn = smoothstep(0.0, 0.045, e) * part;
+        goldFront = smoothstep(-0.04, 0.0, e) * (1.0 - smoothstep(0.0, 0.045, e)) * part;   // the wet edge, a shade deeper
+        if (lowerG > 0.5) bean = gd.r;                                      // the figures' gold takes the beans' palette
+        reveal = max(reveal, max(goldOn, goldFront * 0.45));
       }''')
-sub('''      vec2 toLight = (uCursor - vUv) * ar;''', '''      vec2 lightAt = mix(uCursor, uInkLight, max(inkGold, inkFront) * bean * (1.0 - trail));   // gold beans keep their own light
+sub('''      n = normalize(vec3(n.xy * uBump, n.z));''', '''      n = normalize(vec3(n.xy * uBump, n.z));
+      if (lowerG > 0.5) {                                                  // the panels' carving: normals from its height
+        float hx = texture2D(uFx, vUv + vec2(uTexB.x * 2.0, 0.0)).g - texture2D(uFx, vUv - vec2(uTexB.x * 2.0, 0.0)).g;
+        float hy = texture2D(uFx, vUv + vec2(0.0, uTexB.y * 2.0)).g - texture2D(uFx, vUv - vec2(0.0, uTexB.y * 2.0)).g;
+        n = normalize(vec3(-hx * 9.0, -hy * 9.0, 1.0));
+      }''')
+sub('''      vec2 toLight = (uCursor - vUv) * ar;''', '''      // gold keeps its own light, from above left, drifting a little so it never looks printed
+      vec2 own = vUv + vec2(-0.09, 0.12) + 0.025 * vec2(sin(uTime * 0.5), cos(uTime * 0.37));
+      vec2 lightAt = mix(uCursor, own, max(goldOn, goldFront) * (1.0 - trail * maskV * (1.0 - bean)));
       vec2 toLight = (lightAt - vUv) * ar;''')
 sub('''                 + cHigh * front * 0.22 * maskV;                 // the wave front catches a bright edge''', '''                 + cHigh * front * 0.22 * maskV                  // the wave front catches a bright edge
-                 - ramp * inkFront * bean * 0.45;                 // the soaking edge: deeper and wetter, before it turns gold''')
+                 - ramp * goldFront * 0.45;                       // the gold's wet edge''')
 sub('''      vec3 col = mix(base, lit, reveal);''', '''      vec3 col = mix(base, lit, reveal) + panelAdd;
       // scheme D: each lifted card's soft shadow on the wall
       for (int i = 0; i < 4; i++) {
@@ -252,6 +279,39 @@ sub('''      vec3 col = mix(base, lit, reveal);''', '''      vec3 col = mix(base
         float sd = length(max(dq, 0.0)) + min(max(dq.x, dq.y), 0.0);
         float sh = 1.0 - smoothstep(-blur, blur, sd);
         col *= 1.0 - sh * 0.2 * clamp(cd.y / 70.0, 0.0, 1.0);
+      }
+      // the pours: a thread of liquid gold running from one station to the next, a drop swelling at its head
+      if (uGoldOn > 0.0) {
+        for (int j = 0; j < 2; j++) {
+          vec3 shd = uSH[j];
+          if (shd.x <= shd.y + 0.001) continue;
+          vec4 bb = uSB[j];
+          if (pxy.x < bb.x || pxy.x > bb.z || pxy.y < bb.y || pxy.y > bb.w) continue;
+          float best = 1e9, bestS = 0.0, side = 1.0, bestSh = 1e9;
+          vec2 ps2 = pxy - vec2(3.0, 5.0);
+          for (int i = 0; i < 15; i++) {
+            vec2 a = uSP[j * 16 + i], b2 = uSP[j * 16 + i + 1], ab = b2 - a;
+            float l2 = max(dot(ab, ab), 1e-4);
+            float h = clamp(dot(pxy - a, ab) / l2, 0.0, 1.0);
+            float d = length(pxy - a - ab * h);
+            if (d < best) { best = d; bestS = mix(uSS[j * 16 + i], uSS[j * 16 + i + 1], h); side = sign(ab.x * (pxy.y - a.y) - ab.y * (pxy.x - a.x) + 1e-5); }
+            float h2 = clamp(dot(ps2 - a, ab) / l2, 0.0, 1.0);
+            bestSh = min(bestSh, length(ps2 - a - ab * h2));
+          }
+          float headPx = shd.x * shd.z, tailPx = shd.y * shd.z;
+          float vis = smoothstep(tailPx - 1.0, tailPx + 8.0, bestS) * (1.0 - smoothstep(headPx - 0.5, headPx + 1.5, bestS));
+          float toHead = headPx - bestS;
+          float w = 2.0 + 0.45 * sin(bestS * 0.09 - uTime * 6.0) + 1.7 * exp(-max(toHead, 0.0) * 0.14);
+          float cov = (1.0 - smoothstep(w - 0.9, w + 0.6, best)) * vis;
+          float covSh = (1.0 - smoothstep(w - 1.0, w + 5.0, bestSh)) * vis;
+          col *= 1.0 - covSh * 0.14;
+          float x = clamp(best / w, 0.0, 1.0) * side;
+          float body = sqrt(max(1.0 - x * x, 0.0));
+          float hl = exp(-pow((x + 0.38) / 0.26, 2.0));
+          float flow = 0.86 + 0.14 * sin(bestS * 0.12 - uTime * 9.0);
+          vec3 g = mix(vec3(0.36, 0.24, 0.08), vec3(0.82, 0.62, 0.27), body) * flow + vec3(1.0, 0.92, 0.66) * hl * 0.6;
+          col = mix(col, g, cov);
+        }
       }''')
 
 # ---------- relief script ----------
@@ -262,8 +322,8 @@ for n in ORDER:
     srcs.append([(fx_ + fw * 0.5) / W, 1 - (fy_ + fh * 0.42) / H])
 sub('''  const tBase = tex('base' + SFX + '.jpg'), tNormal = tex('normal' + SFX + '.jpg'), tMask = tex('mask' + SFX + '.jpg');''',
     '''  const tBase = tex('base' + SFX + '.jpg'), tNormal = tex('normal' + SFX + '.jpg'), tMask = tex('mask' + SFX + '.jpg');
-  const tPlain = MOBILE ? tBase : tex('base_plain.jpg'), tFrames = MOBILE ? tBase : tex('base_frames.jpg'), tFx = MOBILE ? tBase : tex('cardfx.jpg');''')
-sub('''    if (loaded < 3) return;''', '''    if (loaded < (MOBILE ? 3 : 6)) return;''')
+  const tPlain = MOBILE ? tBase : tex('base_plain.jpg'), tFrames = MOBILE ? tBase : tex('base_frames.jpg'), tFx = MOBILE ? tBase : tex('cardfx.jpg'), tGold = MOBILE ? tBase : tex('gold.png');''')
+sub('''    if (loaded < 3) return;''', '''    if (loaded < (MOBILE ? 3 : 7)) return;''')
 sub('''  let rtB = new THREE.WebGLRenderTarget(TW, TH, rtOpts);''', '''  let rtB = new THREE.WebGLRenderTarget(TW, TH, rtOpts);
   // the ink field: half-float where the GPU can draw into it (smooth washes), bytes otherwise (the growth never stalls)
   const gl2 = renderer.capabilities.isWebGL2;
@@ -295,7 +355,10 @@ sub('''      uBeanDeep: { value: new THREE.Color() }, uBeanMid: { value: new THR
       uProg: {{ value: MOBILE ? [1, 1, 1, 1] : [0, 0, 0, 0] }},
       uCard: {{ value: [0, 1, 2, 3].map(() => new THREE.Vector4(180, 0, 0, 0)) }},
       uCardPx: {{ value: {json.dumps([P[n]['px'] for n in ORDER])}.map(r => new THREE.Vector4(...r)) }},
-      uMode: {{ value: 0 }}, uInkOn: {{ value: 0 }},
+      uMode: {{ value: 0 }}, uInkOn: {{ value: 0 }}, uGoldOn: {{ value: MOBILE ? 0 : 1 }}, uGold: {{ value: tGold }},
+      uLvl: {{ value: [0, 1, 2, 3, 4].map(() => new THREE.Vector2(0, 0)) }},
+      uSP: {{ value: Array.from({{ length: 32 }}, () => new THREE.Vector2(-1e4, -1e4)) }}, uSS: {{ value: new Array(32).fill(0) }},
+      uSB: {{ value: [0, 1].map(() => new THREE.Vector4(0, 0, 0, 0)) }}, uSH: {{ value: [0, 1].map(() => new THREE.Vector3(0, 0, 1)) }},
       uInkLight: {{ value: new THREE.Vector2({560 / W:.4f}, {1 - 520 / H:.4f}) }},
       uTexB: {{ value: new THREE.Vector2(1 / {W}, 1 / {H}) }}, uWH: {{ value: new THREE.Vector2({W}, {H}) }},
     }},''')
@@ -323,7 +386,7 @@ SEQ = r'''
 
   // ---------- the crest-click sequence (desktop) ----------
   const SEQ = { mode: +(new URLSearchParams(location.search).get('m') || 0) % 4, t0: -1, start: [-1, -1, -1, -1], prog: [0, 0, 0, 0], inkUntil: -1 };
-  const DUR = [2.9, 3.6, 4.4, 2.1];                                  // seconds per panel, per scheme
+  const DUR = [2.9, 3.2, 4.4, 2.1];                                  // seconds per panel, per scheme
   const PANEL_TOP = @APOLLO_TOP@;                                    // the Apollo panel's top, as a share of the relief's height
   const SRC = @SRCS@;                                                // scheme C: where the ink starts in each panel
   let scrollAnim = null, inkAcc = 0;
@@ -352,9 +415,6 @@ SEQ = r'''
     const r = host.getBoundingClientRect();
     const target = scrollY + r.top + r.height * PANEL_TOP - 14;
     scrollAnim = { from: scrollY, to: Math.min(target, document.documentElement.scrollHeight - innerHeight), at: clockT, dur: reduceMotion ? 0.01 : 2.5 };
-    mainMat.uniforms.uInkOn.value = 1;
-    inkMat.uniforms.uSrcB.value.set(@INKO@, 1);
-    SEQ.inkUntil = clockT + 9;
     dirty = true;
   }
   addEventListener('wheel', () => { scrollAnim = null; }, { passive: true });
@@ -370,7 +430,6 @@ SEQ = r'''
     let busy = false;
     const t = clockT, U = mainMat.uniforms;
     if (SEQ.t0 >= 0) {
-      if (t - SEQ.t0 > 0.8) inkMat.uniforms.uSrcB.value.z = 0;      // the drop is in; the field carries on by itself
       [1.75, 2.15, 2.4].forEach((d, i) => { if (SEQ.start[i] < 0 && t - SEQ.t0 >= d) SEQ.start[i] = t; });
     }
     if (scrollAnim) {
@@ -418,16 +477,73 @@ SEQ = r'''
     if (busy) dirty = true;
     return busy;
   }
+  // ---------- the gold that follows the reader ----------
+  // where the reader is (top of the screen, in relief rows) -> which station holds the gold (0 crest .. 4 Athena); the gold
+  // follows a little behind, like a liquid, and runs back when the reader scrolls up
+  const GOLD = @GOLD@;
+  const ANCH = GOLD.stations.map(s => s.anchor);
+  const sstep = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+  const PATHS = GOLD.streams.map(group => group.map(cp => {
+    const P = [], N = 16;                                              // Catmull-Rom through the control points, 16 samples
+    for (let i = 0; i < N; i++) {
+      const f = i / (N - 1) * (cp.length - 1), k = Math.min(Math.floor(f), cp.length - 2), u = f - k;
+      const p0 = cp[Math.max(k - 1, 0)], p1 = cp[k], p2 = cp[k + 1], p3 = cp[Math.min(k + 2, cp.length - 1)];
+      const c = (a, b, c2, d) => 0.5 * ((2 * b) + (-a + c2) * u + (2 * a - 5 * b + 4 * c2 - d) * u * u + (-a + 3 * b - 3 * c2 + d) * u * u * u);
+      P.push([c(p0[0], p1[0], p2[0], p3[0]), c(p0[1], p1[1], p2[1], p3[1])]);
+    }
+    const S = [0]; for (let i = 1; i < N; i++) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    const xs = P.map(p => p[0]), ys = P.map(p => p[1]);
+    return { P, S, len: S[N - 1], bb: [Math.min(...xs) - 14, Math.min(...ys) - 14, Math.max(...xs) + 14, Math.max(...ys) + 14] };
+  }));
+  let goldS = 0, goldJ = -1;
+  window.DM_GOLD = { crest: 1 };
+  function stepGold(dt) {
+    const r = host.getBoundingClientRect();
+    const rs = -r.top * @H@ / r.height;
+    let target = 0;
+    for (let k = 0; k < ANCH.length - 1; k++) if (rs >= ANCH[k]) target = k + clamp01((rs - ANCH[k]) / (ANCH[k + 1] - ANCH[k]));
+    // the gold waits at a station until the figures it is going to have risen
+    const ready = [true, true, SEQ.prog[0] > 0.8, SEQ.prog[1] > 0.8 && SEQ.prog[2] > 0.8, SEQ.prog[3] > 0.8];
+    for (let k = 2; k < 5; k++) if (!ready[k]) { target = Math.min(target, k - 1 + 0.04); break; }
+    const prev = goldS;
+    const want = (target - goldS) * (1 - Math.exp(-2.2 * dt));
+    goldS += Math.max(-0.85 * dt, Math.min(0.85 * dt, want));            // never faster than a liquid would run
+    if (Math.abs(target - goldS) < 1e-4) goldS = target;
+    const j = Math.min(Math.floor(goldS), 3), t = goldS - j;
+    const U = mainMat.uniforms;
+    for (let k = 0; k < 5; k++) U.uLvl.value[k].set(0, 0);
+    U.uLvl.value[j].set(1 - sstep(0.12, 0.62, t), 1);                    // emptying, towards its way out
+    U.uLvl.value[j + 1].set(sstep(0.42, 0.95, t), 0);                    // filling, from where the pour lands
+    window.DM_GOLD.crest = U.uLvl.value[0].x;
+    if (j !== goldJ) {                                                   // load this stretch's pours
+      goldJ = j;
+      for (let i = 0; i < 2; i++) {
+        const pth = PATHS[j][i];
+        for (let k = 0; k < 16; k++) {
+          if (pth) { U.uSP.value[i * 16 + k].set(pth.P[k][0], pth.P[k][1]); U.uSS.value[i * 16 + k] = pth.S[k]; }
+          else U.uSP.value[i * 16 + k].set(-1e4, -1e4);
+        }
+        if (pth) U.uSB.value[i].set(...pth.bb); else U.uSB.value[i].set(0, 0, 0, 0);
+      }
+    }
+    for (let i = 0; i < 2; i++) {
+      const pth = PATHS[j][i];
+      U.uSH.value[i].set(pth ? sstep(0.08, 0.55, t) : 0, pth ? sstep(0.45, 0.92, t) : 0, pth ? pth.len : 1);
+    }
+    const pouring = t > 0.06 && t < 0.94;
+    return goldS !== prev || pouring;
+  }
   window.DM_SEQ = { begin, reset, setMode, get mode() { return SEQ.mode; }, get t() { return SEQ.t0 < 0 ? -1 : clockT - SEQ.t0; } };
 '''
 SEQ = (SEQ.replace('@NAMES@', json.dumps(ORDER)).replace('@CARD_VERT@', CARD_VERT).replace('@CARD_FRAG@', CARD_FRAG)
        .replace('@W@', str(W)).replace('@H@', str(H)).replace('@APOLLO_TOP@', f"{P['apollo']['px'][1] / H:.6f}")
        .replace('@SRCS@', json.dumps([[round(a, 5), round(b, 5)] for a, b in srcs]))
-       .replace('@INKO@', f'{578 / W:.4f}, {1 - 760 / H:.4f}'))
+       .replace('@INKO@', f'{578 / W:.4f}, {1 - 760 / H:.4f}')
+       .replace('@GOLD@', (S / 'cards/gold.json').read_text()))
 sub('''  // ---------- loop ----------''', SEQ + '''
   // ---------- loop ----------''')
 sub('''    prev.copy(cur);
-    cur.lerp(target, 1 - Math.exp(-18 * dt));''', '''    const seqBusy = !MOBILE && stepSeq(dt);
+    cur.lerp(target, 1 - Math.exp(-18 * dt));''', '''    const seqBusy = !MOBILE && (stepGold(dt) | stepSeq(dt));
     prev.copy(cur);
     cur.lerp(target, 1 - Math.exp(-18 * dt));''')
 sub('''    const settled = idle && !introRunning && !dirty;''', '''    const settled = idle && !introRunning && !dirty && !seqBusy;''')
@@ -449,6 +565,19 @@ sub('''  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams };''', '''  w
 sub('''    host.addEventListener('pointerleave', () => { inHost = false; nearT = 0; hoverT = 0; });''', '''    host.addEventListener('pointerleave', () => { inHost = false; nearT = 0; hoverT = 0; host.classList.remove('crest-hot'); });
     host.addEventListener('pointermove', () => host.classList.toggle('crest-hot', onLetters(px, py)));
     host.addEventListener('click', e => { track(e); if (onLetters(px, py) && window.DM_SEQ) { pressAt = performance.now(); window.DM_SEQ.begin(); } });''')
+sub('''    uniform float uGold, uLift, uAspect, uTime, uRest, uTone, uGrain, uSatin, uSparkle;''', '''    uniform float uGold, uLift, uAspect, uTime, uRest, uTone, uGrain, uSatin, uSparkle, uFunnel;''')
+sub('''      vec3 col = mix(plaster, gold, uGold);''', '''      // the gold the page keeps at the top: as the reader scrolls on it draws down into a funnel at the crest's foot
+      vec2 fq = vUv * vec2(9.0, 6.0);
+      vec2 fi = floor(fq), ff = fract(fq); ff = ff * ff * (3.0 - 2.0 * ff);
+      float vn = mix(mix(hash(fi), hash(fi + vec2(1, 0)), ff.x), mix(hash(fi + vec2(0, 1)), hash(fi + vec2(1, 1)), ff.x), ff.y);
+      float dF = length((vUv - vec2(0.5, 0.02)) * vec2(uAspect, 1.0)) + 0.08 * vn;
+      float Rf = uFunnel * 1.32;
+      float funnel = smoothstep(Rf + 0.015, Rf - 0.06, dF);
+      vec3 col = mix(plaster, gold, max(uGold, funnel));''')
+sub('''      uRest: { value: 0.76 }, uTone: { value: 1 }, uGrain: { value: 0.2 }, uSatin: { value: 0.38 }, uSparkle: { value: 0.55 },''',
+    '''      uRest: { value: 0.76 }, uTone: { value: 1 }, uGrain: { value: 0.2 }, uSatin: { value: 0.38 }, uSparkle: { value: 0.55 }, uFunnel: { value: 0 },''')
+sub('''    u.uGold.value = gold; u.uLift.value = lift;''', '''    u.uGold.value = gold; u.uLift.value = lift;
+    u.uFunnel.value = window.DM_GOLD ? window.DM_GOLD.crest : 0;''')
 sub('''  let inHost = false, px = 0.5, py = 0.5, nearT = 0, hoverT = 0;''', '''  let inHost = false, px = 0.5, py = 0.5, nearT = 0, hoverT = 0, pressAt = -1e9;''')
 sub('''    crest.style.transform = `translateY(${(-CP.lift * lift).toFixed(2)}%) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale(${(1 + CP.grow * lift).toFixed(4)})`;''',
     '''    const pk = Math.min((now - pressAt) / 520, 1), press = pk < 1 ? Math.sin(Math.PI * pk) * Math.exp(-pk * 2.2) : 0;   // pressed in, springs back
