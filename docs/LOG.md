@@ -595,3 +595,9 @@
     - Passing the chest and the goddess wakes them the same way; then the frame and the arch come up and scrolling is released.
     - Phone unchanged; no page errors.
     - Screenshot `docs/v70_opening_objects_rise.jpg`. Site published as choose v20.
+
+## 2026-12-01 · 手机看电脑版
+- 落合在外面、没有电脑，要一个手机能看电脑版的链接：https://claude.ai/artifact/XK2Z9C5PwAr1m8FLDHp2jv
+- `site/phone_view/index.html` 是一层外壳：在里面用 iframe 打开选择页（`desktop.html` = choose v20 原样，前后补了 doctype；末尾加了一小段脚本，把手指的按下和拖动当成鼠标移动，手指抬起后光停在原处）。
+- 横屏：框高 900，宽度按屏幕比例（至少 1280），整屏铺满；竖屏：1440×900 缩到屏宽，并提示横过来看。
+- 本机模拟手机测过（Playwright，844×390 横屏、390×844 竖屏，触屏）：点字变金飞回，手指划过三个人物后依次浮出，开场结束；没有报错（只有本地 favicon 404）。
