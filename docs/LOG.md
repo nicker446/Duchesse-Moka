@@ -194,3 +194,14 @@
   - **Adjustment**: Dionysus's image is wide. Fitted to the slot width he came out clearly smaller than the urn goddess, so I let his width exceed the slot by 1.2×. His outer edge stays put, and the scales reach a little into the gap in the middle without touching Athena.
   - **Test**: local Playwright at 1440×900 (bottom of the page; mouse over Apollo shows no metal) and on a 390×844 phone. No page errors, phone unchanged.
   - Screenshot: `docs/v47_four_figures.jpg`. Site published as v47, tuner v22.
+- **v48**: Luohe said v47 followed the sketch but the figures were too small and spaced too loosely, and it didn't look good.
+  - Switched to a hand-placed layout, still in the sketch's pinwheel order (top-left landscape, top-right portrait, bottom-right landscape, bottom-left portrait), but no longer strictly inside the slots:
+    - The whole group is now almost as wide as the relief, and each figure is about 1.3–1.4× larger.
+    - The figures interlock, using the empty space within each outline (ribbons, scales, cloaks) to fill around each other, so there's no big hole left in the middle.
+  - Positions are in `PLACE` in `tools/place_figures.py` (relief pixels: left, top, height):
+    - Apollo (58, 1318), height 352
+    - Urn goddess (676, 1300), height 712
+    - Dionysus (64, 1694), height 640
+    - Athena (448, 1994), height 320
+  - In the first draft, the hem of Apollo's robe touched the grape leaves on Dionysus's head, so I moved Dionysus down and enlarged Athena and shifted her left.
+  - Tested locally at 1440×900 and 390×844 phone, no errors. Screenshot `docs/v48_figures_composed.jpg`. Site published as v48, tuner v23.
