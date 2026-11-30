@@ -403,3 +403,26 @@
     - `make_gold_assets.py` now uses the newest `assets/gold/paint_*.png` below the main frame in place of my outlines. `gold.png` was rebuilt; its fill and drain orders are distance fields over each station, so the new parts are covered too.
   - **Crest at rest**: when the page's gold is on the crest, the light rests at (0.5, 0.42) inside the crest box, where a hovering pointer would be, no longer drifting. The satin is as if lifted. Hover still moves the light, lifts and tilts the crest; on leaving it eases back to this light.
   - **Test**: crest at rest, hovered, and after the pointer left; the middle row's painted gold (goblet, scales, headband, urn) arrives; no page errors. Screenshot `docs/v58_crest_lit_and_painting.jpg`. Site published as choose v8.
+- **Choose page v9**: 落合's requests:
+  - Close the bottom-left panel and keep only B.
+  - The crest's light ran off as soon as the pointer entered the page; it should stay on the letters and only react once the pointer is on them.
+  - The gold transition on the beans in and outside the chest looked rough.
+  - **Only B**: the scheme is fixed to B and the chooser is gone. The painter's button is hidden; Shift+P or `?paint` in the address shows it.
+  - **Crest light**: it now follows the pointer only while `hoverT` is set (on the letters, or still lifted over the crest box), not whenever the pointer is anywhere in the relief. Otherwise it stays at the rest spot on the letters.
+  - **Beans one by one**:
+    - **The cause**: the order was per pixel, so the gold's edge cut through single beans.
+    - **Splitting the pile** (`make_gold_assets.py`):
+      - Mask G is one merged blob, so the pile is split along the dark seams between beans: bright bodies (luminance above its own σ9 blur), a distance transform, peaks 19 px apart, then a watershed.
+      - Halves split by a bean's groove are joined back when the pieces touch and their middles are closer than 19 px. Seams go to the nearest bean.
+      - Result: 43 beans.
+    - **Order within a bean**: each bean has one place in the order, plus a 0.12 sweep inside it, from its top down when filling and when emptying.
+    - **Order across beans**: by rank, so the pace is even. Filling goes from where the gold lands, by downhill distance with ±0.04 jitter. Emptying goes top bean first.
+      - An earlier version normalised by height. The floor beans sit so much lower that the whole pile drained at once.
+    - **In the shader**: beans use the texture's own order with no noise, and their edge is softer (0.06). Each bean catches a bright light as it turns gold, instead of the figures' wet edge.
+    - **Pace**: the gold now moves at most 0.6 stations/s (was 0.85). A station drains over t 0–0.62 and fills over 0.3–1.0.
+  - **Test**:
+    - Crest with the pointer in the page but off the letters: unchanged.
+    - Fill after scrolling to the beans: the middle beans first, then outwards, one by one.
+    - Drain after scrolling on to Apollo: top beans first, the floor beans last, evenly paced.
+    - No page errors.
+    - Screenshot `docs/v59_beans_one_by_one.jpg`. Site published as choose v9.

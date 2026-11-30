@@ -30,6 +30,7 @@ sub('<title>Duchesse Moka</title>', '<title>Duchesse Moka · 卡牌出场四方�
 sub('background: var(--wall) url("base.jpg") center / cover no-repeat;', 'background: var(--wall) url("base_plain.jpg") center / cover no-repeat;')
 sub('</style>', '''
 .crest-hot { cursor: pointer !important; }
+.chooser[hidden] { display: none; }
 .chooser { position: fixed; left: 16px; bottom: 16px; z-index: 10; display: flex; flex-direction: column; gap: 2px; align-items: stretch;
   padding: 6px; border-radius: 14px; background: rgba(36, 30, 24, 0.82); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   font: 13px/1 -apple-system, "PingFang SC", system-ui, sans-serif; color: #efe6d8; box-shadow: 0 6px 24px rgba(0,0,0,0.18); }
@@ -66,11 +67,8 @@ body.painting .relief { cursor: none !important; }
 @media (max-width: 820px) { .chooser, .painter { display: none; } }
 </style>''')
 sub('</main>', '''</main>
-<nav class="chooser" aria-label="卡牌出场方案">
-  <span>点金色字 · 卡牌出场</span>
-  <button data-m="0">A 光扫显形</button><button data-m="1">B 描框浮起</button><button data-m="2">C 墨晕</button><button data-m="3">D 翻牌</button>
-  <i class="sep"></i><button data-r>重播</button>
-  <i class="sep"></i><button id="pOpen" aria-pressed="false">涂金色</button>
+<nav class="chooser" aria-label="涂金色" hidden>
+  <button id="pOpen" aria-pressed="false">涂金色</button>
 </nav>
 <div class="painter" id="painter" hidden>
   <b>涂金色</b>
@@ -284,7 +282,6 @@ sub('''      float reveal = max(trail, rip) * maskV;''', '''      float reveal =
         vec3 gd = texture2D(uGold, vUv).rgb;                               // g: the order it spreads in from where it lands; b: out
         float yn = clamp((row - ext.x) / max(ext.y - ext.x, 1.0), 0.0, 1.0);
         float o = lv.y > 0.5 ? gd.b : gd.g;
-        if (lowerG < 0.5 && lv.y > 0.5) o = (1.0 - yn) * 0.86 + 0.14 * (0.5 + 0.5 * fbm(vUv * ar * 14.0));   // the pile empties from the top
         float e = lv.x * 1.1 - 0.04 - o;
         float risen = 1.0;                                                  // a panel's gold only once its figure is there
         for (int i = 0; i < 4; i++) {
@@ -292,12 +289,13 @@ sub('''      float reveal = max(trail, rip) * maskV;''', '''      float reveal =
           if (vUv.x >= Rc.x && vUv.x <= Rc.z && vUv.y >= Rc.y && vUv.y <= Rc.w) risen = smoothstep(0.55, 0.95, uProg[i]);
         }
         part *= mix(risen, 1.0, uPaintMode);
-        goldOn = smoothstep(0.0, 0.045, e) * part;
-        goldFront = smoothstep(-0.04, 0.0, e) * (1.0 - smoothstep(0.0, 0.045, e)) * part;   // the wet edge, a shade deeper
+        float ew = lowerG > 0.5 ? 0.045 : 0.06;                            // a bean turns over a little longer
+        goldOn = smoothstep(0.0, ew, e) * part;
+        goldFront = smoothstep(-0.04, 0.0, e) * (1.0 - smoothstep(0.0, ew, e)) * part;   // the wet edge / the catch of light
         float painting = uPaintMode * lowerG;                               // while painting: everything painted shows
         goldOn = mix(goldOn, part, painting); goldFront *= 1.0 - painting;
         if (lowerG > 0.5) bean = part;                                      // the figures' gold takes the beans' palette
-        reveal = max(reveal, max(goldOn, goldFront * 0.45));
+        reveal = max(reveal, max(goldOn, goldFront * (lowerG > 0.5 ? 0.45 : 0.75)));
       }''')
 sub('''      n = normalize(vec3(n.xy * uBump, n.z));''', '''      n = normalize(vec3(n.xy * uBump, n.z));
       if (lowerG > 0.5) {                                                  // the panels' carving: normals from its height
@@ -312,7 +310,7 @@ sub('''      vec2 toLight = (uCursor - vUv) * ar;''', '''      // gold keeps its
       vec2 lightAt = mix(uCursor, mix(own, uCursor, nearP), max(goldOn, goldFront) * (1.0 - trail * maskV * (1.0 - bean)));
       vec2 toLight = (lightAt - vUv) * ar;''')
 sub('''                 + cHigh * front * 0.22 * maskV;                 // the wave front catches a bright edge''', '''                 + cHigh * front * 0.22 * maskV                  // the wave front catches a bright edge
-                 - ramp * goldFront * 0.45;                       // the gold's wet edge''')
+                 + (lowerG > 0.5 ? -ramp * 0.45 : cHigh * 0.8) * goldFront;   // figures: a wet edge; beans: a catch of light as each one turns''')
 sub('''      vec3 col = mix(base, lit, reveal);''', '''      vec3 col = mix(base, lit, reveal) + panelAdd;
       // scheme D: each lifted card's soft shadow on the wall
       for (int i = 0; i < 4; i++) {
@@ -405,7 +403,7 @@ SEQ = r'''
   const cardCam = new THREE.Camera();
 
   // ---------- the crest-click sequence (desktop) ----------
-  const SEQ = { mode: +(new URLSearchParams(location.search).get('m') || 0) % 4, t0: -1, start: [-1, -1, -1, -1], prog: [0, 0, 0, 0], inkUntil: -1 };
+  const SEQ = { mode: 1, t0: -1, start: [-1, -1, -1, -1], prog: [0, 0, 0, 0], inkUntil: -1 };
   const DUR = [2.9, 3.2, 4.4, 2.1];                                  // seconds per panel, per scheme
   const PANEL_TOP = @APOLLO_TOP@;                                    // the Apollo panel's top, as a share of the relief's height
   const SRC = @SRCS@;                                                // scheme C: where the ink starts in each panel
@@ -519,12 +517,12 @@ SEQ = r'''
     for (let k = 2; k < 5; k++) if (!ready[k]) { target = Math.min(target, k - 1 + 0.04); break; }
     const prev = goldS;
     const want = (target - goldS) * (1 - Math.exp(-2.2 * dt));
-    goldS += Math.max(-0.85 * dt, Math.min(0.85 * dt, want));            // never faster than a liquid would run
+    goldS += Math.max(-0.6 * dt, Math.min(0.6 * dt, want));              // never faster than a liquid would run
     if (Math.abs(target - goldS) < 1e-4) goldS = target;
     const j = Math.min(Math.floor(goldS), 3), t = goldS - j;
     for (let k = 0; k < 5; k++) U.uLvl.value[k].set(0, 0);
-    U.uLvl.value[j].set(1 - sstep(0.05, 0.55, t), 1);                    // leaving: drains from the top
-    U.uLvl.value[j + 1].set(sstep(0.4, 0.95, t), 0);                     // arriving: runs in from the top
+    U.uLvl.value[j].set(1 - sstep(0.0, 0.62, t), 1);                     // leaving: drains from the top
+    U.uLvl.value[j + 1].set(sstep(0.3, 1.0, t), 0);                      // arriving: runs in, bean by bean
     window.DM_GOLD.crest = U.uLvl.value[0].x;
     return goldS !== prev || Math.abs(pointerAmt - pa) > 1e-3;
   }
@@ -583,11 +581,13 @@ sub('''    renderer.render(mainScene, camera);
 sub('''  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams };''', '''  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams };
   if (!MOBILE) {
     mainMat.uniforms.uMode.value = SEQ.mode;
-    const btns = [...document.querySelectorAll('.chooser [data-m]')];
-    const mark = () => btns.forEach(b => b.setAttribute('aria-pressed', +b.dataset.m === SEQ.mode ? 'true' : 'false'));
-    btns.forEach(b => b.addEventListener('click', () => { setMode(+b.dataset.m); mark(); }));
-    document.querySelector('.chooser [data-r]').addEventListener('click', () => { reset(); setTimeout(begin, 800); });
-    mark();
+    // the painter is only for 落合: the page shows its button with ?paint in the address
+    if (new URLSearchParams(location.search).has('paint')) document.querySelector('.chooser').hidden = false;
+    addEventListener('keydown', e => {                                     // or Shift+P shows / hides it
+      if (e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyP' && !(e.target.closest && e.target.closest('input'))) {
+        const c = document.querySelector('.chooser'); c.hidden = !c.hidden;
+      }
+    });
 
     // ---------- the painter ----------
     const $ = id => document.getElementById(id);
@@ -767,8 +767,9 @@ sub('''      vec3 gold = body + mix(gMid, gHigh, 0.6) * (satin * (uSatin + 0.2 *
 sub('''    lx = ease(lx, inHost ? px : 0.2, 12, dt);
     ly = ease(ly, inHost ? py : -0.4, 12, dt);''', '''    // at the top of the page the gold crest is lit as if the pointer rested on it (落合: keep this light always)
     const fG = window.DM_GOLD ? window.DM_GOLD.crest : 0, tt = now / 1000;
-    lx = ease(lx, inHost ? px : 0.2 + fG * 0.3, 12, dt);               // at rest the light stays where a hovering pointer would be
-    ly = ease(ly, inHost ? py : -0.4 + fG * 0.82, 12, dt);''')
+    // the light stays on the letters, where a hovering pointer would be; it follows the pointer only while that is on them
+    lx = ease(lx, hoverT ? px : 0.2 + fG * 0.3, 12, dt);
+    ly = ease(ly, hoverT ? py : -0.4 + fG * 0.82, 12, dt);''')
 sub('''      vec3 col = mix(plaster, gold, uGold);''', '''      // the gold the page keeps at the top: as the reader scrolls on it draws down into a funnel at the crest's foot
       vec2 fq = vUv * vec2(9.0, 6.0);
       vec2 fi = floor(fq), ff = fract(fq); ff = ff * ff * (3.0 - 2.0 * ff);

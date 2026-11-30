@@ -120,3 +120,66 @@ if __name__ == '__main__':
     Image.fromarray(np.clip(img * 255 + .5, 0, 255).astype(np.uint8)).save(S / 'gold.png', optimize=True)
     (S / 'cards' / 'gold.json').write_text(json.dumps({'stations': STATIONS, 'streams': STREAMS}))
     print('gold.png written', (S / 'gold.png').stat().st_size)
+
+# ---------- the beans in and around the chest turn gold one bean at a time (落合: the per-pixel front looked rough) ----------
+def bean_pieces():
+    """the pile split into single beans: bright bean bodies between the dark seams, watershed from their middles,
+    halves split by a bean's groove joined back (touching, middles close)"""
+    m = np.asarray(Image.open(S / 'mask.jpg').convert('RGB'))[..., 1].astype(np.float32) / 255
+    m[1276:] = 0
+    fg = m > 0.5
+    b = cv2.imread(str(S / 'base.jpg')); L = cv2.cvtColor(b, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    inside = (cv2.GaussianBlur(L, (0, 0), 1.2) > cv2.GaussianBlur(L, (0, 0), 9) - 1.0) & fg
+    inside = nd.binary_opening(inside, iterations=1)
+    dist = cv2.GaussianBlur(nd.distance_transform_edt(inside).astype(np.float32), (0, 0), 1.5)
+    peaks = (dist == nd.maximum_filter(dist, size=19)) & (dist > 4)
+    lab, n = nd.label(nd.binary_dilation(peaks, iterations=1))
+    mk = lab.astype(np.int32); mk[~nd.binary_dilation(fg, iterations=3)] = n + 1
+    ws = cv2.watershed(b, mk.copy()); ws[~fg] = 0; ws[ws < 0] = 0; ws[ws == n + 1] = 0
+    # join halves
+    cents = {k: np.array(nd.center_of_mass(ws == k)) for k in range(1, n + 1) if (ws == k).any()}
+    parent = {k: k for k in cents}
+    def root_(k):
+        while parent[k] != k: k = parent[k]
+        return k
+    for k in cents:
+        ring = nd.binary_dilation(ws == k, iterations=2)
+        for j in np.unique(ws[ring]):
+            if j and j != k and j in cents and np.linalg.norm(cents[k] - cents[j]) < 19: parent[root_(j)] = root_(k)
+    out = np.zeros_like(ws)
+    for k in cents: out[ws == k] = root_(k)
+    # seams between beans take the nearest bean
+    idx = nd.distance_transform_edt(out == 0, return_distances=False, return_indices=True)
+    near = out[tuple(idx)]; near[~fg] = 0
+    return near
+
+def bean_orders(pieces, entry=(583, 712), rng=None):
+    rng = rng or np.random.default_rng(11)
+    fill = np.ones(pieces.shape, np.float32); drain = np.ones(pieces.shape, np.float32)
+    ks = [k for k in np.unique(pieces) if k]
+    info = {}
+    for k in ks:
+        ys, xs = np.where(pieces == k)
+        cy, cx = ys.mean(), xs.mean(); dy = cy - entry[1]
+        info[k] = (np.hypot(cx - entry[0], dy * (0.7 if dy > 0 else 1.5)), cy, ys.min(), ys.max())
+    d = np.array([v[0] for v in info.values()]); cy = np.array([v[1] for v in info.values()])
+    rank = lambda v: np.argsort(np.argsort(v)) / max(len(v) - 1, 1)              # evenly paced: one bean after another
+    dn = rank(d); yn = rank(cy)
+    for i, k in enumerate(info):
+        sel = pieces == k; ys = np.where(sel)[0]
+        intra = (ys - info[k][2]) / max(info[k][3] - info[k][2], 1)                # 0 at the bean's top .. 1 at its bottom
+        of = np.clip(dn[i] + rng.uniform(-0.04, 0.04), 0, 1)
+        od = np.clip(1 - yn[i] + rng.uniform(-0.04, 0.04), 0, 1)                    # leaving: the top beans first
+        fill[sel] = 0.86 * of + 0.12 * intra                                         # each bean fills from its top down
+        drain[sel] = 0.86 * od + 0.12 * (1 - intra)                                  # and empties from its top down
+    return fill, drain
+
+if __name__ == '__main__':
+    pieces = bean_pieces()
+    bf, bd = bean_orders(pieces)
+    pile = pieces > 0
+    img = np.asarray(Image.open(S / 'gold.png').convert('RGB')).astype(np.float32) / 255
+    img[..., 1][:1276][pile[:1276]] = bf[:1276][pile[:1276]]
+    img[..., 2][:1276][pile[:1276]] = bd[:1276][pile[:1276]]
+    Image.fromarray(np.clip(img * 255 + .5, 0, 255).astype(np.uint8)).save(S / 'gold.png', optimize=True)
+    print('beans', len(np.unique(pieces)) - 1)
