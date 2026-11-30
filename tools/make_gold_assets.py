@@ -78,9 +78,9 @@ if __name__ == '__main__':
 STATIONS = [
     {'name': 'crest', 'anchor': 0},
     {'name': 'pile', 'anchor': 345, 'rows': (0, 1276), 'entry': [(583, 712)], 'exit': [(583, 800)]},
-    {'name': 'apollo', 'anchor': 1180, 'rows': (1276, 1796), 'entry': [(643, 1341)], 'exit': [(612, 1452), (872, 1468)]},
-    {'name': 'middle', 'anchor': 1721, 'rows': (1796, 2476), 'entry': [(449, 1937), (794, 1958)], 'exit': [(405, 2080), (801, 2040)]},
-    {'name': 'athena', 'anchor': 2215, 'rows': (2476, 3050), 'entry': [(469, 2681)], 'exit': [(469, 2681)]},
+    {'name': 'apollo', 'anchor': 900, 'rows': (1276, 1796), 'entry': [(643, 1341)], 'exit': [(612, 1452), (872, 1468)]},
+    {'name': 'middle', 'anchor': 1600, 'rows': (1796, 2476), 'entry': [(449, 1937), (794, 1958)], 'exit': [(405, 2080), (801, 2040)]},
+    {'name': 'athena', 'anchor': 2050, 'rows': (2476, 3050), 'entry': [(469, 2681)], 'exit': [(469, 2681)]},
 ]
 STREAMS = [   # from station k to k+1: one or two pours, each a few control points (smoothed in the page)
     [[(583, 366), (583, 470), (583, 600), (583, 712)]],
@@ -138,6 +138,7 @@ def bean_pieces():
     ws = cv2.watershed(b, mk.copy()); ws[~fg] = 0; ws[ws < 0] = 0; ws[ws == n + 1] = 0
     # join halves
     cents = {k: np.array(nd.center_of_mass(ws == k)) for k in range(1, n + 1) if (ws == k).any()}
+    area = {k: int((ws == k).sum()) for k in cents}                     # halves: touching, and close for their joint size
     parent = {k: k for k in cents}
     def root_(k):
         while parent[k] != k: k = parent[k]
@@ -145,7 +146,7 @@ def bean_pieces():
     for k in cents:
         ring = nd.binary_dilation(ws == k, iterations=2)
         for j in np.unique(ws[ring]):
-            if j and j != k and j in cents and np.linalg.norm(cents[k] - cents[j]) < 19: parent[root_(j)] = root_(k)
+            if j and j != k and j in cents and np.linalg.norm(cents[k] - cents[j]) < 0.45 * np.sqrt(area[k] + area[j]): parent[root_(j)] = root_(k)
     out = np.zeros_like(ws)
     for k in cents: out[ws == k] = root_(k)
     # seams between beans take the nearest bean
@@ -165,13 +166,23 @@ def bean_orders(pieces, entry=(583, 712), rng=None):
     d = np.array([v[0] for v in info.values()]); cy = np.array([v[1] for v in info.values()])
     rank = lambda v: np.argsort(np.argsort(v)) / max(len(v) - 1, 1)              # evenly paced: one bean after another
     dn = rank(d); yn = rank(cy)
+    # inside a bean the gold climbs its curved surface: from the lower rim upwards, the domed middle a little behind, so the
+    # front bends with the bean's shape; with a slow noise so it is never a straight line (落合: like a liquid, like mist)
+    noise = cv2.GaussianBlur(rng.standard_normal(pieces.shape).astype(np.float32), (0, 0), 3.5)
+    noise = noise / (noise.std() + 1e-6)
     for i, k in enumerate(info):
-        sel = pieces == k; ys = np.where(sel)[0]
-        intra = (ys - info[k][2]) / max(info[k][3] - info[k][2], 1)                # 0 at the bean's top .. 1 at its bottom
+        sel = pieces == k; ys, xs = np.where(sel)
+        y0, y1 = info[k][2], info[k][3]
+        up = 1 - (ys - y0) / max(y1 - y0, 1)                                         # 0 at the bean's bottom .. 1 at its top
+        x0, x1 = xs.min(), xs.max()
+        box = sel[y0:y1 + 1, x0:x1 + 1]
+        dome = nd.distance_transform_edt(box); dome = np.sqrt(dome / max(dome.max(), 1))   # 0 at its rim .. 1 on its crown
+        dm = dome[ys - y0, xs - x0]
+        f = np.clip(0.62 * up + 0.26 * dm + 0.1 * noise[ys, xs], 0, 1)              # where on the bean, in climbing order
         of = np.clip(dn[i] + rng.uniform(-0.04, 0.04), 0, 1)
         od = np.clip(1 - yn[i] + rng.uniform(-0.04, 0.04), 0, 1)                    # leaving: the top beans first
-        fill[sel] = 0.86 * of + 0.12 * intra                                         # each bean fills from its top down
-        drain[sel] = 0.86 * od + 0.12 * (1 - intra)                                  # and empties from its top down
+        fill[ys, xs] = 0.8 * of + 0.18 * f                                           # arriving: each bean climbs from its lower rim
+        drain[ys, xs] = 0.8 * od + 0.18 * f                                          # leaving: its top and crown first, the rim last
     return fill, drain
 
 if __name__ == '__main__':

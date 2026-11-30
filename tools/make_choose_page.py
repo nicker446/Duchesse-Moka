@@ -163,7 +163,7 @@ GOLD_SIM = r"""
       float p = texture2D(uPaint, vec2(uv.x, 1.0 - (row - 1276.0) / uPaintH)).a;
       for (int i = 0; i < 4; i++) {
         vec4 Rc = uRect[i];
-        if (uv.x >= Rc.x && uv.x <= Rc.z && uv.y >= Rc.y && uv.y <= Rc.w) p *= smoothstep(0.55, 0.95, uProg[i]);
+        if (uv.x >= Rc.x && uv.x <= Rc.z && uv.y >= Rc.y && uv.y <= Rc.w) p *= smoothstep(0.12, 0.7, uProg[i]);
       }
       return p;
     }
@@ -203,7 +203,8 @@ GOLD_SIM = r"""
       // where the gold should be now (from the station's level and its order: arriving or leaving), whichever way the
       // reader scrolls: short of it, gold is poured (mostly along the upper edges, so it runs down); beyond it, the set gold
       // melts, runs down and drips off the lower edges
-      float want = lv.y > 0.5 ? smoothstep(0.0, 0.05, lv.x * 1.1 - 0.04 - gd.b) : smoothstep(0.0, 0.05, lv.x * 1.1 - 0.04 - gd.g);
+      float wob = 0.06 * fbm(vUv * vec2(uAspect, 1.0) * 34.0 + vec2(uTime * 0.05, -uTime * 0.04));   // never a straight front
+      float want = lv.y > 0.5 ? smoothstep(0.0, 0.06, lv.x * 1.1 - 0.04 - gd.b - wob) : smoothstep(0.0, 0.06, lv.x * 1.1 - 0.04 - gd.g - wob);
       float topEdge = m * (1.0 - mU);
       float room = max(0.34 - (h + sg), 0.0) / 0.34;
       float inj = want * m * (0.02 + 0.08 * topEdge) * room;
@@ -382,7 +383,7 @@ sub('''      float reveal = max(trail, rip) * maskV;''', '''      float reveal =
         float risen = 1.0;                                                  // a panel's gold only once its figure is there
         for (int i = 0; i < 4; i++) {
           vec4 Rc = uRect[i];
-          if (vUv.x >= Rc.x && vUv.x <= Rc.z && vUv.y >= Rc.y && vUv.y <= Rc.w) risen = smoothstep(0.55, 0.95, uProg[i]);
+          if (vUv.x >= Rc.x && vUv.x <= Rc.z && vUv.y >= Rc.y && vUv.y <= Rc.w) risen = smoothstep(0.12, 0.7, uProg[i]);
         }
         part *= mix(risen, 1.0, uPaintMode);
         float ew = lowerG > 0.5 ? 0.045 : 0.06;                            // a bean turns over a little longer
@@ -392,7 +393,11 @@ sub('''      float reveal = max(trail, rip) * maskV;''', '''      float reveal =
           // the motion comes from the simulation: where gold has run to, and where it is still running (wet, a shade deeper,
           // its moving swell catching the light); once it has set it is the same gold as before
           vec4 gs = texture2D(uGoldSim, vUv);
-          goldOn = smoothstep(0.004, 0.06, gs.r + gs.g) * part;
+          float th = gs.r + gs.g;
+          float fr = fbm(vUv * ar * 70.0 + vec2(uTime * 0.04, -uTime * 0.07)) * 0.5 + fbm(vUv * ar * 160.0 - uTime * 0.05) * 0.25;
+          goldOn = smoothstep(0.012, 0.07, th + 0.03 * fr) * part;                 // a ragged, creeping edge, not a line
+          float mist = smoothstep(0.0008, 0.012, th + 0.008 * fr) * (1.0 - goldOn) * part;
+          goldOn = max(goldOn, mist * 0.32);                                      // ahead of it, a faint gold mist
           wetLiq = smoothstep(0.01, 0.16, gs.r) * part;
           goldFront = wetLiq * 0.55;
           vec2 sx = vec2(uSimTexel.x * 1.6, 0.0), sy = vec2(0.0, uSimTexel.y * 1.6);
@@ -637,17 +642,15 @@ SEQ = r'''
     const rs = -r.top * @H@ / r.height;
     let target = 0;
     for (let k = 0; k < ANCH.length - 1; k++) if (rs >= ANCH[k]) target = k + clamp01((rs - ANCH[k]) / (ANCH[k + 1] - ANCH[k]));
-    // the gold waits at a station until the figures it is going to have risen
-    const ready = [true, true, SEQ.prog[0] > 0.8, SEQ.prog[1] > 0.8 && SEQ.prog[2] > 0.8, SEQ.prog[3] > 0.8];
-    for (let k = 2; k < 5; k++) if (!ready[k]) { target = Math.min(target, k - 1 + 0.04); break; }
+    // (it no longer waits for a panel's figure to finish rising: the gold comes up with the carving, gated by its rise)
     const prev = goldS;
     const want = (target - goldS) * (1 - Math.exp(-2.2 * dt));
-    goldS += Math.max(-0.6 * dt, Math.min(0.6 * dt, want));              // never faster than a liquid would run
+    goldS += Math.max(-0.9 * dt, Math.min(0.9 * dt, want));              // never faster than a liquid would run
     if (Math.abs(target - goldS) < 1e-4) goldS = target;
     const j = Math.min(Math.floor(goldS), 3), t = goldS - j;
     for (let k = 0; k < 5; k++) U.uLvl.value[k].set(0, 1);               // the rest: no gold (whatever is left melts away)
     U.uLvl.value[j].set(1 - sstep(0.0, 0.62, t), 1);                     // leaving: drains from the top
-    U.uLvl.value[j + 1].set(sstep(0.3, 1.0, t), 0);                      // arriving: runs in, bean by bean
+    U.uLvl.value[j + 1].set(sstep(0.15, 0.9, t), 0);                     // arriving: comes in, bean by bean
     window.DM_GOLD.crest = U.uLvl.value[0].x;
     // the molten gold: a fixed 240 steps a second while anything is moving, and a few seconds after, to cool and settle
     let simming = false;

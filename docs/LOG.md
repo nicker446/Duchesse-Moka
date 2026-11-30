@@ -489,3 +489,19 @@
     - Replay from 1880 returns to scrollY 0 with the crest gold.
     - No page errors.
     - Screenshot `docs/v63_reverse_and_replay.jpg`. Site published as choose v13.
+- **Choose page v14**: 落合 raised two problems.
+  - **Apollo's gold came seconds after the carving had already appeared; the gold should come up with it.** Fixes:
+    - Removed the wait: the gold no longer holds at a station until a panel's figure has risen past 0.8.
+    - A panel's gold is now gated by its rise from 0.12 to 0.7, in the shader and in the simulation (was 0.55–0.95).
+    - The stations' anchors move to where each panel is fully in view: Apollo 900, middle row 1600, Athena 2050 (were 1180, 1721, 2215).
+    - The gold moves at up to 0.9 stations/s (was 0.6), and arriving starts at t 0.15 (was 0.3).
+  - **The line between gold and plaster on the beans under the chest was perfectly straight; it should be like liquid or mist, irregular, creeping up along the beans' 3D curve.** Fixes:
+    - Inside each bean the order is 0.62 × height from its lower rim + 0.26 × dome (a distance field, 0 at the rim, 1 on the crown) + 0.1 × noise. So the gold climbs from the lower rim, the crown last, and the front bends with the bean's shape. Leaving uses the same climb, reversed: top and crown first, rim last.
+    - Halves split by a bean's groove are now joined when they touch and their middles are closer than 0.45 × √(joint area). All five floor beans had been split, which gave a straight seam down each. Now 35 beans.
+    - The simulation's target wobbles with a slow noise (0.06), so its front is never straight.
+    - Drawn: the edge is ragged and creeping (thickness + 0.03 × two-scale animated noise), and a faint gold mist (0.32) runs just ahead of it.
+  - **Test**:
+    - Floor beans arriving: an irregular edge climbing each bean. Leaving: a pale gold mist, then plaster.
+    - Apollo: the sun's gold shows while the carving is still rising.
+    - No page errors.
+    - Screenshot `docs/v64_gold_with_rise_misty_edges.jpg`. Site published as choose v14.
