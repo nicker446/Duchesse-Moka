@@ -46,3 +46,4 @@ PY
 python3 "$ROOT/tools/make_wall_side.py"
 python3 "$ROOT/tools/trim_relief.py"   # frame bottom up to just below the beans (desktop maps and the side paper)
 python3 "$ROOT/tools/extend_relief.py" # more paper below the frame
+python3 "$ROOT/tools/clean_relief.py"  # paint out the inner frame stubs the trim left in the lower corners

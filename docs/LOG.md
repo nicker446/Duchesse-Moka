@@ -144,3 +144,15 @@
   - The page's height-dependent numbers (crest, proportions, lid dimming) are converted to 1688. `pipeline/build.sh` runs this step after the trim, and `tools/apply_mask.py` adds the matching blank rows when it imports a mask.
   - Tested locally at 1440×900 (page height 1418 → 1830 px) and on a 390×844 phone: no page errors, phone unchanged. Screenshot: `docs/v42_canvas_longer.jpg`. Site published as v42, tuner as v17.
 - **v43**：落合在 v42 的同一条评论下要求「继续往下拉长，给我更多的空间」。`tools/extend_relief.py` 的 EXTRA 从 380 行加到 1210 行（电脑版浮雕 1086×2518），外框以下的纸面约 1.5 屏（1440×900 下整页 1830 → 2730 像素）。页面里依赖高度的数字按 2518 重新换算；`tools/apply_mask.py` 直接读取脚本里的 EXTRA。本地 1440×900 和手机 390×844 测过，没有页面报错，手机版不变。网站发布为 v43，调色台 v18。
+- **v44**: Luohe left an artifact comment asking about a rectangular bump in each lower corner (left and right, mirrored), and to get rid of them.
+  - **Cause**: inside the frame there are two thin inner-frame lines on each side that used to run down to row 1265. When v41 cut out the blank band, they kept only a short piece below the figures' hems. That piece stops abruptly, so it reads as a raised rectangular strip.
+  - **Fix**: new `tools/clean_relief.py` paints out the two areas (left x 88–124, right x 955–990, from just below the hem to the frame corner):
+    - Tone: row by row, a straight blend between the paper just to the left and just to the right. Nothing is carried down from above, so the hem's shadow line is not dragged down.
+    - Grain: taken from the clean paper added below the frame, and the edges are feathered.
+    - normal and mask are filled the same way, so hovering the mouse no longer shows lines or bronze rectangles there.
+  - **Detours along the way**:
+    - Inpainting dragged the hem's shadow line down.
+    - The first piece of paper borrowed for grain sat right against the chest base's shadow line and pasted a dark horizontal line in.
+    - The topmost bit of the right strip needed a small patch of its own (to stay clear of the sole).
+  - **Pipeline**: `pipeline/build.sh` now runs this step after the extension.
+  - **Testing**: Locally at 1440×900, moved the mouse over both spots: no metal shows. Phone 390×844 unchanged, no page errors. Before/after: `docs/v44_corner_stubs_before_after.jpg` (top before, bottom after). Site published as v44, tuner as v19.
