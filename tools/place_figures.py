@@ -23,8 +23,16 @@ FIGURES = [   # name, slot, and where its coffee beans are (a box in the figure'
     ('apollo', 'top_left', (1380, 0, 1672, 340)),          # faces right, into the middle
     ('urn_goddess', 'top_right', None),                    # faces left, into the middle
     ('athena', 'bottom_right', None),                      # head on the left, toward the middle
-    ('dionysus', 'bottom_left', None, 1.2),                # faces right; his scales may reach a little into the middle square
+    ('dionysus', 'bottom_left', None),                     # faces right, into the middle
 ]
+# v48 (落合: too small, too loose): composed by hand in the sketch's pinwheel order, larger and interlocking.
+# name -> (left, top, height) in relief pixels; the figure's own blank areas (drapery, scales) fill each other's gaps.
+PLACE = {
+    'apollo':      (58, 1318, 352),
+    'urn_goddess': (676, 1300, 712),
+    'dionysus':    (64, 1694, 640),
+    'athena':      (448, 1994, 320),
+}
 # 落合 2026-11-30: no pointer metal on these figures for now (an editable panel for it comes later).
 # True writes their silhouette and beans into mask.jpg (R/G) and their normals into normal.jpg, as in v46.
 METAL = False
@@ -41,11 +49,14 @@ def place(name, slot, beans, base, mask, normal, over=1.0):
     ys, xs = np.where(a[..., 3] > 0.03)
     a = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     bx = (beans[0] - xs.min(), beans[1] - ys.min(), beans[2] - xs.min(), beans[3] - ys.min()) if beans else None
-    x0, y0, x1, y1 = slot_px(slot)
-    s = min(over * (x1 - x0) / a.shape[1], (y1 - y0) / a.shape[0])   # fit the slot, never stretched (over > 1: may run past its inner side)
-    w, h = max(1, round(a.shape[1] * s)), max(1, round(a.shape[0] * s))
-    px, py = round(x0 + (x1 - x0 - w) / 2), round(y0 + (y1 - y0 - h) / 2)
-    if w > x1 - x0: px = round(x0) if x0 - BX < BW / 2 else round(x1 - w)   # grow toward the middle, keep the outer edge
+    if name in PLACE:                                                 # hand-composed (v48)
+        px, py, h = PLACE[name]; s = h / a.shape[0]; w = max(1, round(a.shape[1] * s))
+    else:                                                             # fit the sketch's slot, never stretched
+        x0, y0, x1, y1 = slot_px(slot)
+        s = min(over * (x1 - x0) / a.shape[1], (y1 - y0) / a.shape[0])
+        w, h = max(1, round(a.shape[1] * s)), max(1, round(a.shape[0] * s))
+        px, py = round(x0 + (x1 - x0 - w) / 2), round(y0 + (y1 - y0 - h) / 2)
+        if w > x1 - x0: px = round(x0) if x0 - BX < BW / 2 else round(x1 - w)
     # premultiplied resize keeps the edge clean
     pm = np.dstack([a[..., :3] * a[..., 3:], a[..., 3:]])
     pm = cv2.resize(pm, (w, h), interpolation=cv2.INTER_AREA)
