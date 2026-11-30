@@ -31,6 +31,12 @@ sub('background: var(--wall) url("base.jpg") center / cover no-repeat;', 'backgr
 sub('</style>', '''
 .crest-hot { cursor: pointer !important; }
 .chooser[hidden] { display: none; }
+.replay { all: unset; position: fixed; left: 16px; bottom: 16px; z-index: 10; cursor: pointer; padding: 8px 14px; border-radius: 999px;
+  background: rgba(36, 30, 24, 0.72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: #efe6d8;
+  font: 13px/1 -apple-system, "PingFang SC", system-ui, sans-serif; box-shadow: 0 4px 16px rgba(0,0,0,0.15); }
+.replay:hover { background: rgba(36, 30, 24, 0.86); }
+body.has-painter .replay { bottom: 64px; }
+@media (max-width: 820px) { .replay { display: none; } }
 .chooser { position: fixed; left: 16px; bottom: 16px; z-index: 10; display: flex; flex-direction: column; gap: 2px; align-items: stretch;
   padding: 6px; border-radius: 14px; background: rgba(36, 30, 24, 0.82); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   font: 13px/1 -apple-system, "PingFang SC", system-ui, sans-serif; color: #efe6d8; box-shadow: 0 6px 24px rgba(0,0,0,0.18); }
@@ -67,6 +73,7 @@ body.painting .relief { cursor: none !important; }
 @media (max-width: 820px) { .chooser, .painter { display: none; } }
 </style>''')
 sub('</main>', '''</main>
+<button class="replay" id="replay" type="button">↺ 重新演示</button>
 <nav class="chooser" aria-label="涂金色" hidden>
   <button id="pOpen" aria-pressed="false">涂金色</button>
 </nav>
@@ -193,22 +200,19 @@ GOLD_SIM = r"""
       vec2 lv = row < 1276.0 ? uLvl[1] : row < 1796.0 ? uLvl[2] : row < 2476.0 ? uLvl[3] : uLvl[4];
       vec3 gd = texture2D(uGold, vUv).rgb;
       float melt = 0.0;
-      if (lv.y < 0.5) {
-        // pouring: where the order says it is arriving; mostly along the upper edges, so it runs down over the rest
-        float pouring = smoothstep(0.0, 0.05, lv.x * 1.1 - 0.04 - gd.g);
-        float topEdge = m * (1.0 - mU);
-        float room = max(0.34 - (h + sg), 0.0) / 0.34;
-        float inj = pouring * m * (0.010 + 0.06 * topEdge) * room;
-        heat = max(heat, min(inj * 60.0, 1.0) * step(1e-4, inj));
-        h += inj;
-      } else {
-        // melting: where the order says it is leaving; the molten gold runs down and drips off the lower edges
-        float keep = smoothstep(0.0, 0.05, lv.x * 1.1 - 0.04 - gd.b);
-        melt = (1.0 - keep) * min(sg, 0.03);
-        sg -= melt; h += melt * 0.85;
-        heat = max(heat, (1.0 - keep) * 0.8 * step(1e-4, h + sg));
-        h -= h * (0.3 * m * (1.0 - mD) + 0.025 * (1.0 - keep));
-      }
+      // where the gold should be now (from the station's level and its order: arriving or leaving), whichever way the
+      // reader scrolls: short of it, gold is poured (mostly along the upper edges, so it runs down); beyond it, the set gold
+      // melts, runs down and drips off the lower edges
+      float want = lv.y > 0.5 ? smoothstep(0.0, 0.05, lv.x * 1.1 - 0.04 - gd.b) : smoothstep(0.0, 0.05, lv.x * 1.1 - 0.04 - gd.g);
+      float topEdge = m * (1.0 - mU);
+      float room = max(0.34 - (h + sg), 0.0) / 0.34;
+      float inj = want * m * (0.02 + 0.08 * topEdge) * room;
+      heat = max(heat, min(inj * 60.0, 1.0) * step(1e-4, inj));
+      h += inj;
+      melt = (1.0 - want) * min(sg, 0.06);
+      sg -= melt; h += melt * 0.85;
+      heat = max(heat, (1.0 - want) * 0.8 * step(1e-4, h + sg));
+      h -= h * (1.0 - want) * (0.3 * m * (1.0 - mD) + 0.04);
       heat *= 0.9935;                                                  // cooling
       float setting = h * 0.006 * (1.0 - heat);                        // cooled liquid sets where it is
       h -= setting; sg += setting;
@@ -641,7 +645,7 @@ SEQ = r'''
     goldS += Math.max(-0.6 * dt, Math.min(0.6 * dt, want));              // never faster than a liquid would run
     if (Math.abs(target - goldS) < 1e-4) goldS = target;
     const j = Math.min(Math.floor(goldS), 3), t = goldS - j;
-    for (let k = 0; k < 5; k++) U.uLvl.value[k].set(0, 0);
+    for (let k = 0; k < 5; k++) U.uLvl.value[k].set(0, 1);               // the rest: no gold (whatever is left melts away)
     U.uLvl.value[j].set(1 - sstep(0.0, 0.62, t), 1);                     // leaving: drains from the top
     U.uLvl.value[j + 1].set(sstep(0.3, 1.0, t), 0);                      // arriving: runs in, bean by bean
     window.DM_GOLD.crest = U.uLvl.value[0].x;
@@ -726,9 +730,21 @@ sub('''  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams };''', '''  w
     mainMat.uniforms.uMode.value = SEQ.mode;
     // the painter is only for 落合: the page shows its button with ?paint in the address
     if (new URLSearchParams(location.search).has('paint')) document.querySelector('.chooser').hidden = false;
+    // back to the very beginning: the top of the page, the gold on the crest, every panel waiting again
+    document.getElementById('replay').addEventListener('click', () => {
+      reset();
+      goldS = 0; window.DM_GOLD.crest = 1;
+      if (simA) {
+        const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+        renderer.setClearColor(0x000000, 0);
+        [simA, simB].forEach(rt => { renderer.setRenderTarget(rt); renderer.clear(); });
+        renderer.setRenderTarget(null); renderer.setClearColor(cc, ca);
+      }
+      simUntil = clockT + 1; dirty = true;
+    });
     addEventListener('keydown', e => {                                     // or Shift+P shows / hides it
       if (e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyP' && !(e.target.closest && e.target.closest('input'))) {
-        const c = document.querySelector('.chooser'); c.hidden = !c.hidden;
+        const c = document.querySelector('.chooser'); c.hidden = !c.hidden; document.body.classList.toggle('has-painter', !c.hidden);
       }
     });
 

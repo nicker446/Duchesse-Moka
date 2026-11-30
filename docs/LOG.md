@@ -477,3 +477,15 @@
     - Apollo's sun and the middle row's parts arrive the same way, in v9's colour.
     - No page errors.
     - Screenshot `docs/v62_poured_motion_v9_gold.jpg`. Site published as choose v12.
+- **Choose page v13**: 落合 said that scrolling down and then back up, the gold sometimes couldn't keep up and flickered. They also asked for a one-click reset to replay from the start.
+  - **Cause**: the simulation only moved forwards. A station in its "arriving" role could only pour and one in its "leaving" role could only melt, so on the way back up gold that had left was never poured back and gold that had arrived never left. When the stretch changed, the roles flipped all at once, which caused the flicker. Stations outside the current stretch were set to "arriving at level 0", so any gold left there stayed.
+  - **Fix**:
+    - Every cell now compares against where the gold should be now, from its station's level and order (arriving or leaving): short of it, gold is poured; beyond it, the set gold melts and runs off. This works the same in either scrolling direction.
+    - Stations outside the current stretch are "leaving at level 0", so leftovers melt away.
+    - Faster response: pouring 0.02 inside and 0.08 on upper edges, melting up to 0.06 a step, drip-off 0.3 at lower edges plus 0.04 everywhere it is leaving.
+  - **"↺ 重新演示" button** (bottom left, desktop): back to the top, gold on the crest, every panel waiting again, the simulation cleared. When the painter's button shows, it moves up.
+  - **Test**:
+    - Scrolled to the bottom, then back up via 1880, 1290, 372 and 0. Each station takes the gold back in turn, with no leftovers elsewhere; at the top the crest is gold and the beans are plaster.
+    - Replay from 1880 returns to scrollY 0 with the crest gold.
+    - No page errors.
+    - Screenshot `docs/v63_reverse_and_replay.jpg`. Site published as choose v13.
