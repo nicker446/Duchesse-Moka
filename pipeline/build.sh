@@ -48,5 +48,6 @@ python3 "$ROOT/tools/make_wall_side.py"
 python3 "$ROOT/tools/trim_relief.py"   # frame bottom up to just below the beans (desktop maps and the side paper)
 python3 "$ROOT/tools/extend_relief.py" # more paper below the frame
 python3 "$ROOT/tools/clean_relief.py"  # paint out the inner frame stubs the trim left in the lower corners
+python3 "$ROOT/tools/widen_frame.py"  # the main frame's sides out to where the clothes end (canvas 1086 -> 1166)
 mkdir -p "$ROOT/build/no_figures" && cp "$ROOT/site/base.jpg" "$ROOT/build/no_figures/base.jpg"   # the page before the figures
 python3 "$ROOT/tools/place_figures.py"  # 落合's figures in the paper below the frame (pinwheel of four slots)

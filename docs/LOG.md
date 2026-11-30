@@ -224,3 +224,19 @@
   - **Change**: the four frames are now wider and their outer lines sit at columns 10 and 1062. In `place_figures.py`, `LEFT0, ROW_W` changed from `14, 1058` to `-15, 1102`; the blank rim of each frame piece runs off the page, so the frame is cut to the page width. The two middle portrait frames widen with them. The figures stay the same size and are centred in their frames again.
   - **Re-runnable**: `place_figures.py` now reads the page before any figure from `build/no_figures/base.jpg` (`build.sh` copies it there first), so re-running it no longer stacks figures twice. For this run, that page was rebuilt from v45's figure-free base: same first 1308 rows, then the same paper extension.
   - **Test**: local check at 1440×900 (page height 3307 px) and 390×844 phone, no errors, phone unchanged. Screenshot `docs/v50_frames_to_hems.jpg`. Site published as v50, tuner as v25.
+- **v51**: 落合 clarified the v50 comment: the frame to widen is the main relief's, not the four below. v50's widening of the lower frames is undone.
+  - **Problem**: the main frame's three side lines sit 25, 36 and 48 px in from each edge. The knight's cloak reached column 10, so it lay over all three lines; the goddess's dress reached 1062, just past the right lines.
+  - **Change**: new `tools/widen_frame.py` (run after `clean_relief.py`) moves the frame 40 px out on each side.
+    - The desktop canvas grows by 40 columns per side, from 1086 to 1166 wide.
+    - The old frame is painted out wherever it shows on paper: the surrounding paper tone is filled in, and grain from blank paper is laid over it. Figures and beans keep every pixel. A first try that divided the frame out left faint ghosts of the corner arcs, so it was dropped.
+    - The added columns come from the side papers' adjoining columns, so the seam is the one that was already there. Both side papers are 40 columns narrower.
+    - The frame is laid again by the same 9-slice at the new width. The innermost line now runs just outside the cloak, about 15 px from the dress.
+    - normal and height repeat their outermost column; the mask is padded with zeros.
+  - **Lower frames**: back to v49's layout, each moved 40 px right with the canvas (`LEFT0, ROW_W = 54, 1058`).
+  - **Page numbers**: every desktop width value now uses 1166 (`index.html`, `tuner.html`, and both previews regenerated from them):
+    - the `1086/830` width rule becomes `1166/830`, so a relief pixel stays the same size on screen
+    - aspect ratio and `ASPECT`
+    - crest box: left 31.990%, width 36.021%
+    - lid dimming uv: centre 0.514, half-width 0.1863
+  - **Phone**: unchanged.
+  - **Test**: local check at 1440×900 (page height 3307) and 390×844, no errors. Hover over the knight and the beans lines up with the gold. Screenshot `docs/v51_main_frame_wider.jpg`. Site published as v51, tuner as v26.

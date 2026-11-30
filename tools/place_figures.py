@@ -101,9 +101,7 @@ def place(name, slot, beans, base, mask, normal, over=1.0):
 HEAD = 62                                                    # head height in relief pixels, for everyone
 HEADS = {'apollo': 144, 'urn_goddess': 166, 'dionysus': 166, 'athena': 176}   # head height in each picture: twice its eye-to-chin (hair, helmet and leaves left out)
 PAD = 58                                                     # from the frame piece's outer edge to the figure
-TOP0, LEFT0, ROW_W = 1276, -15, 1102                         # where the stack starts and how wide it is: the frames' outer lines
-                                                             # at columns 10 and 1062, where the knight's cloak and the goddess's
-                                                             # dress end above (落合 2026-11-30); the pieces' blank rim runs off the page
+TOP0, LEFT0, ROW_W = 1276, 54, 1058                          # where the stack starts and how wide it is (v49's, 40 px in: the canvas grew by 40 each side)
 PANELS = [   # name, which row, which side ('full', 'left', 'right')
     ('apollo', 0, 'full'),
     ('dionysus', 1, 'left'), ('urn_goddess', 1, 'right'),
