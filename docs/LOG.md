@@ -181,3 +181,16 @@
     - A normal map is derived from his shading, so the light follows the mouse.
   - `pipeline/build.sh` runs this step last. To add the other three figures later, just add a line to `FIGURES`.
   - Tested locally at 1440×900 (still and hover) and on a 390×844 phone: no errors, phone unchanged. Screenshot: `docs/v46_apollo_placed.jpg`. Site published as v46, tuner as v21.
+- **v47**: Luohe asked for two things.
+  1. **Turn off the hover metal on the figures below for now** (to be replaced later by an editable panel).
+     - Added a `METAL = False` switch to `tools/place_figures.py`.
+     - The figures' silhouettes and beans are no longer written into the mask; everything below the frame in the mask is 0.
+     - Setting it to True restores the v46 behaviour.
+  2. **Place the other three figures** (`assets/figures/athena.webp`, `urn_goddess.webp`, `dionysus.webp`). With Apollo they form the pinwheel, all facing the middle:
+     - Top-left, landscape: Apollo, facing right.
+     - Top-right, portrait: the goddess holding an urn of coffee beans, facing left.
+     - Bottom-right, landscape: Athena reclining with an armful of beans, head to the left.
+     - Bottom-left, portrait: Dionysus with the scales and wine cup, facing right.
+  - **Adjustment**: Dionysus's image is wide. Fitted to the slot width he came out clearly smaller than the urn goddess, so I let his width exceed the slot by 1.2×. His outer edge stays put, and the scales reach a little into the gap in the middle without touching Athena.
+  - **Test**: local Playwright at 1440×900 (bottom of the page; mouse over Apollo shows no metal) and on a 390×844 phone. No page errors, phone unchanged.
+  - Screenshot: `docs/v47_four_figures.jpg`. Site published as v47, tuner v22.
