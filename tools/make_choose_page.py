@@ -765,10 +765,10 @@ sub('''    uniform float uGold, uLift, uAspect, uTime, uRest, uTone, uGrain, uSa
 sub('''      vec3 gold = body + mix(gMid, gHigh, 0.6) * (satin * (uSatin + 0.2 * uLift) + rim * 0.45) * uTone + vec3(1.0, 0.94, 0.78) * sparkle;''',
     '''      vec3 gold = body + mix(gMid, gHigh, 0.6) * (satin * (uSatin + 0.2 * max(uLift, uFunnel)) + rim * 0.45) * uTone + vec3(1.0, 0.94, 0.78) * sparkle;''')
 sub('''    lx = ease(lx, inHost ? px : 0.2, 12, dt);
-    ly = ease(ly, inHost ? py : -0.4, 12, dt);''', '''    // at the top of the page, the gold crest is lit from just above, as if the pointer were there, the light drifting slowly
+    ly = ease(ly, inHost ? py : -0.4, 12, dt);''', '''    // at the top of the page the gold crest is lit as if the pointer rested on it (落合: keep this light always)
     const fG = window.DM_GOLD ? window.DM_GOLD.crest : 0, tt = now / 1000;
-    lx = ease(lx, inHost ? px : 0.2 + fG * (0.3 + 0.16 * Math.sin(tt * 0.35)), 12, dt);
-    ly = ease(ly, inHost ? py : -0.4 + fG * (0.22 + 0.05 * Math.sin(tt * 0.27)), 12, dt);''')
+    lx = ease(lx, inHost ? px : 0.2 + fG * 0.3, 12, dt);               // at rest the light stays where a hovering pointer would be
+    ly = ease(ly, inHost ? py : -0.4 + fG * 0.82, 12, dt);''')
 sub('''      vec3 col = mix(plaster, gold, uGold);''', '''      // the gold the page keeps at the top: as the reader scrolls on it draws down into a funnel at the crest's foot
       vec2 fq = vUv * vec2(9.0, 6.0);
       vec2 fi = floor(fq), ff = fract(fq); ff = ff * ff * (3.0 - 2.0 * ff);

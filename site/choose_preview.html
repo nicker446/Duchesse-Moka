@@ -1266,10 +1266,10 @@ body.painting .relief { cursor: none !important; }
     const ax = Math.max(-0.6, Math.min(0.6, px - 0.5)), ay = Math.max(-0.6, Math.min(0.6, py - 0.5));
     tx = ease(tx, hoverT ? ax : 0, 9, dt);
     ty = ease(ty, hoverT ? ay : 0, 9, dt);
-    // at the top of the page, the gold crest is lit from just above, as if the pointer were there, the light drifting slowly
+    // at the top of the page the gold crest is lit as if the pointer rested on it (落合: keep this light always)
     const fG = window.DM_GOLD ? window.DM_GOLD.crest : 0, tt = now / 1000;
-    lx = ease(lx, inHost ? px : 0.2 + fG * (0.3 + 0.16 * Math.sin(tt * 0.35)), 12, dt);
-    ly = ease(ly, inHost ? py : -0.4 + fG * (0.22 + 0.05 * Math.sin(tt * 0.27)), 12, dt);
+    lx = ease(lx, inHost ? px : 0.2 + fG * 0.3, 12, dt);               // at rest the light stays where a hovering pointer would be
+    ly = ease(ly, inHost ? py : -0.4 + fG * 0.82, 12, dt);
 
     // float, grow and turn toward the pointer
     const tl = lift;

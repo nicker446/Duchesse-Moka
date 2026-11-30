@@ -396,3 +396,10 @@
   - **`[` / `]`** make the brush smaller or larger.
   - **Ring**: at least 6 screen px, with a crosshair at its centre.
   - **Test**: in the zoomed view, a 1.0 px line and a 1.8 px line drew cleanly; no page errors. Site published as choose v7.
+- **Choose page v8**: 落合 painted the gold and saved it. They also asked that the crest's lit look (as under the pointer) stay on permanently, with hover still interactive.
+  - **Sync**:
+    - Read the painter's db doc `gold/paint` (version 4, saved 10:51 UTC) and downloaded its asset into `assets/gold/paint_2026-11-30.png` (1166×1774, RGBA, 30085 px painted).
+    - The painting covers Apollo's sun (disc and rays), lyre and four beans; Dionysus's scales and goblet; the goddess's urn and headband; and the beans in Athena's arms.
+    - `make_gold_assets.py` now uses the newest `assets/gold/paint_*.png` below the main frame in place of my outlines. `gold.png` was rebuilt; its fill and drain orders are distance fields over each station, so the new parts are covered too.
+  - **Crest at rest**: when the page's gold is on the crest, the light rests at (0.5, 0.42) inside the crest box, where a hovering pointer would be, no longer drifting. The satin is as if lifted. Hover still moves the light, lifts and tilts the crest; on leaving it eases back to this light.
+  - **Test**: crest at rest, hovered, and after the pointer left; the middle row's painted gold (goblet, scales, headband, urn) arrives; no page errors. Screenshot `docs/v58_crest_lit_and_painting.jpg`. Site published as choose v8.

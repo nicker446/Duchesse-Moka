@@ -63,6 +63,13 @@ if __name__ == '__main__':
     beans = np.asarray(Image.open(S / 'mask.jpg').convert('RGB'))[..., 1].astype(np.float32) / 255   # the pile and floor beans
     beans[1250:] = 0
     gold = np.maximum(gold, np.clip((beans - 0.2) / 0.5, 0, 1))
+    # 落合's own painting (saved from the choose page's painter) replaces my outlines below the main frame
+    painted = sorted((root / 'assets/gold').glob('paint_*.png'))
+    if painted:
+        pa = np.asarray(Image.open(painted[-1]).convert('RGBA'))[..., 3].astype(np.float32) / 255
+        assert pa.shape == (H - 1276, W), pa.shape
+        gold[1276:] = pa
+        print('using', painted[-1].name)
     np.save(root / 'build/gold_mask.npy', gold)
     print('parts done', {k: [round(v, 3) for v in vals] for k, vals in info.items()})
 
