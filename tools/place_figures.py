@@ -20,8 +20,14 @@ SLOTS = {   # x0, y0, x1, y1 as shares of the block
     'bottom_left':  (0.00, 0.33, 0.35, 1.00),
 }
 FIGURES = [   # name, slot, and where its coffee beans are (a box in the figure's own pixels), if any
-    ('apollo', 'top_left', (1380, 0, 1672, 340)),
+    ('apollo', 'top_left', (1380, 0, 1672, 340)),          # faces right, into the middle
+    ('urn_goddess', 'top_right', None),                    # faces left, into the middle
+    ('athena', 'bottom_right', None),                      # head on the left, toward the middle
+    ('dionysus', 'bottom_left', None, 1.2),                # faces right; his scales may reach a little into the middle square
 ]
+# 落合 2026-11-30: no pointer metal on these figures for now (an editable panel for it comes later).
+# True writes their silhouette and beans into mask.jpg (R/G) and their normals into normal.jpg, as in v46.
+METAL = False
 
 def slot_px(slot):
     x0, y0, x1, y1 = SLOTS[slot]
@@ -29,16 +35,17 @@ def slot_px(slot):
     return (BX + x0 * BW + (g if x0 > 0 else 0), BY + y0 * BH + (g if y0 > 0 else 0),
             BX + x1 * BW - (g if x1 < 1 else 0), BY + y1 * BH - (g if y1 < 1 else 0))
 
-def place(name, slot, beans, base, mask, normal):
+def place(name, slot, beans, base, mask, normal, over=1.0):
     im = Image.open(root / 'assets/figures' / f'{name}.webp').convert('RGBA')
     a = np.asarray(im).astype(np.float32) / 255
     ys, xs = np.where(a[..., 3] > 0.03)
     a = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     bx = (beans[0] - xs.min(), beans[1] - ys.min(), beans[2] - xs.min(), beans[3] - ys.min()) if beans else None
     x0, y0, x1, y1 = slot_px(slot)
-    s = min((x1 - x0) / a.shape[1], (y1 - y0) / a.shape[0])          # fit inside the slot, never stretched
+    s = min(over * (x1 - x0) / a.shape[1], (y1 - y0) / a.shape[0])   # fit the slot, never stretched (over > 1: may run past its inner side)
     w, h = max(1, round(a.shape[1] * s)), max(1, round(a.shape[0] * s))
     px, py = round(x0 + (x1 - x0 - w) / 2), round(y0 + (y1 - y0 - h) / 2)
+    if w > x1 - x0: px = round(x0) if x0 - BX < BW / 2 else round(x1 - w)   # grow toward the middle, keep the outer edge
     # premultiplied resize keeps the edge clean
     pm = np.dstack([a[..., :3] * a[..., 3:], a[..., 3:]])
     pm = cv2.resize(pm, (w, h), interpolation=cv2.INTER_AREA)
@@ -49,6 +56,8 @@ def place(name, slot, beans, base, mask, normal):
     sl = (slice(py, py + h), slice(px, px + w))
     paper = base[sl].astype(np.float32)
     base[sl] = np.clip(paper * (1 - al[..., None]) + paper * shade * al[..., None], 0, 255)
+    if not METAL:
+        print(f'{name}: {w}x{h} at ({px},{py}) in {slot}'); return
     # silhouette -> R; beans -> G
     m = mask[sl].astype(np.float32)
     m[..., 2] = np.maximum(m[..., 2], al * 255)                      # cv2 is BGR: index 2 = R
@@ -79,7 +88,7 @@ if __name__ == '__main__':
     paths = {k: root / 'site' / f'{k}.jpg' for k in ('base', 'mask', 'normal')}
     maps = {k: cv2.imread(str(p), cv2.IMREAD_COLOR) for k, p in paths.items()}
     assert maps['base'].shape[0] >= BY + BH, maps['base'].shape
-    for name, slot, beans in FIGURES:
-        place(name, slot, beans, maps['base'], maps['mask'], maps['normal'])
+    for name, slot, beans, *over in FIGURES:
+        place(name, slot, beans, maps['base'], maps['mask'], maps['normal'], over[0] if over else 1.0)
     for k, p in paths.items():
         cv2.imwrite(str(p), maps[k], [cv2.IMWRITE_JPEG_QUALITY, 92, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444])
