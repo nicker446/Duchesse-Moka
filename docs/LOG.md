@@ -461,3 +461,19 @@
   - **Restored**: `tools/make_choose_page.py` from e2650db, then regenerated. `site/choose.html` is byte-identical to v9.
   - **Kept for reference**: the v10 generator is in `build/make_choose_page_v10.py` (not tracked).
   - Site published as choose v11.
+- **Choose page v12**: 落合 asked to change only the animation, not the gold's material. They said the bean animation had no layering.
+  - **Material**: v9's gold, as it was (ramp metal, own light, pointer light).
+  - **Motion**: the v10 simulation is back, but only for movement.
+    - Gold now arrives as liquid poured mostly along the parts' upper edges. It runs down the beans and the carving, pools at the lower edges and sets.
+    - On leaving it melts from the top, runs down and drips off the lower edges.
+    - Where it shows comes from the simulation's thickness (liquid + set, smoothstep 0.004–0.06) × the part mask.
+    - Liquid still running is a shade deeper (−0.4 × ramp × 0.55 × wet). Its swell bends the normal slightly, so the moving film catches the light.
+    - Once set, it is exactly v9's gold.
+  - **Removed**: the bean flash.
+  - **Haze**: a faint warm haze drifts off running gold (0.4 strength, only on plaster).
+  - **Not used**: v10's studio reflections, heat glow and orange molten colour.
+  - **Test**:
+    - The pile fills from the middle, running down bean over bean, then empties from the top.
+    - Apollo's sun and the middle row's parts arrive the same way, in v9's colour.
+    - No page errors.
+    - Screenshot `docs/v62_poured_motion_v9_gold.jpg`. Site published as choose v12.
