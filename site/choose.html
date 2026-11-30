@@ -234,31 +234,25 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
           float feather = smoothstep(0.0, 0.05, min(inR.x, inR.y));
           panelAdd += vec3(1.0, 0.9, 0.74) * (pool * (0.012 + 0.03 * carve) * feather + spec * 0.2);
         } else if (uMode < 1.5) {
-          // B: a point of light runs round the frame from the top middle, cutting the moulding as it goes;
-          //    then the figure breaks up out of the paper, highest parts first, like a cast rising from plaster
-          vec2 ps = q * size;
-          float top = abs(ps.x - size.x * 0.5), side = min(ps.x, size.x - ps.x);
-          float dT = size.y - ps.y, dB = ps.y, s;
-          if (dT <= side && dT <= dB) s = top;
-          else if (side <= dB) s = size.x * 0.5 + (size.y - ps.y);
-          else s = size.x * 0.5 + size.y + (size.x * 0.5 - top);
-          s /= (size.x + size.y);
-          float nearEdge = 1.0 - smoothstep(0.0, 0.035, min(min(dT, dB), side));
-          float pf = smoothstep(0.0, 0.42, p); pf = pf * pf * (3.0 - 2.0 * pf);
+          // B: the frame rises out of the paper first, its ridges before its hollows; then the figure follows,
+          //    highest parts first, like a cast coming up out of plaster. A slow light turns over both as they rise.
           float frameOnly = clamp(carve - figure, 0.0, 1.0);
-          float wf = smoothstep(s - 0.004, s + 0.05, pf * 1.06);
-          float tip = exp(-pow((s - pf * 1.06 + 0.008) / 0.006, 2.0)) * (1.0 - smoothstep(0.38, 0.46, p)) * nearEdge;
-          float lv = 1.08 - 1.3 * smoothstep(0.36, 0.95, p);             // the plaster's surface, sinking
-          float wg = smoothstep(lv - 0.04, lv + 0.3, fx.g);              // high parts first, coming up gradually
-          float rim = exp(-pow((fx.g - lv - 0.02) / 0.03, 2.0)) * figure * wg * (1.0 - smoothstep(0.85, 1.0, p));
           float onFrame = clamp(frameOnly * 3.0, 0.0, 1.0);
-          float w = mix(wg, wf, onFrame);                                // the figure's soft edge waits for the figure
+          float hn = clamp(fx.g / 0.45, 0.0, 1.0);                        // the moulding's height, 0..1
+          float lvF = 1.1 - 1.4 * smoothstep(0.0, 0.55, p);              // the plaster's surface over the frame, sinking
+          float wf = smoothstep(lvF - 0.04, lvF + 0.4, hn);
+          float lv = 1.08 - 1.3 * smoothstep(0.26, 0.95, p);             // and over the figure, a little later
+          float wg = smoothstep(lv - 0.04, lv + 0.3, fx.g);
+          float w = mix(wg, wf, onFrame);
+          float fade = 1.0 - smoothstep(0.85, 1.0, p);
+          float rim = (exp(-pow((fx.g - lv - 0.02) / 0.03, 2.0)) * figure * wg
+                     + exp(-pow((hn - lvF - 0.03) / 0.06, 2.0)) * onFrame * wf) * fade;
           vec3 lit = plain * pow(S, vec3(w));
           float sway = 1.0 - smoothstep(0.55, 1.0, p);
-          vec3 Lnow = normalize(vec3(0.55 - 1.0 * smoothstep(0.35, 1.0, p), 0.6, 0.55));
-          lit *= 1.0 + 0.28 * (dot(nC, Lnow) - dot(nC, Lfin)) * sway * figure * wg;
+          vec3 Lnow = normalize(vec3(0.55 - 1.0 * smoothstep(0.0, 1.0, p), 0.6, 0.55));
+          lit *= 1.0 + 0.28 * (dot(nC, Lnow) - dot(nC, Lfin)) * sway * carve * w;
           base = lit;
-          panelAdd += vec3(1.0, 0.92, 0.76) * (tip * frameOnly * 0.2 + rim * 0.035);
+          panelAdd += vec3(1.0, 0.92, 0.76) * rim * 0.035;
         } else {
           // C: ink soaks through the carving from the middle of the figure, out along the folds, across to the frame
           float ink = texture2D(uInk, vUv).g + 0.06 * fbm(vUv * vec2(uAspect, 1.0) * 90.0);
@@ -472,12 +466,12 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
       float bean = smoothstep(0.2, 0.6, texture2D(uMask, vUv).g);
       vec3 fx = texture2D(uFx, vUv).rgb;
       float take = 0.2 + 1.6 * pow(grain * grain2, 1.6);                // uneven take-up: the front fingers out
-      float rB = mix(0.025, 0.27, bean) * take;
-      float rC = (0.04 + 0.2 * fx.r + 0.12 * fx.b) * take;
+      float rB = mix(0.035, 0.46, bean) * take;
+      float rC = (0.04 + 0.2 * fx.r + 0.12 * fx.b) * take * 0.42;      // the panels' ink keeps its slower pace
       vec2 r = vec2(rB, rC);
       vec2 grow = r * (1.0 - c) * max(c, vec2(0.02) * step(vec2(0.006), c));   // logistic growth; never stalls in 8-bit
       vec2 cn = c + 0.12 * lap + grow;
-      if (uSrcB.z > 0.0) cn.x = max(cn.x, smoothstep(0.016, 0.006, length((vUv - uSrcB.xy) * ar)));
+      if (uSrcB.z > 0.0) cn.x = max(cn.x, smoothstep(0.022, 0.008, length((vUv - uSrcB.xy) * ar)));
       for (int i = 0; i < 4; i++) {
         vec3 s = uSrcC[i];
         if (s.z > 0.0) cn.y = max(cn.y, smoothstep(0.014, 0.005, length((vUv - s.xy) * ar)));
@@ -604,7 +598,14 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
   const PANEL_TOP = 0.418361;                                    // the Apollo panel's top, as a share of the relief's height
   const SRC = [[0.5, 0.50683], [0.27316, 0.31031], [0.72642, 0.31431], [0.5, 0.12606]];                                                // scheme C: where the ink starts in each panel
   let scrollAnim = null, inkAcc = 0;
-  const smoother = t => t * t * t * (t * (t * 6 - 15) + 10);          // eased at both ends, no jolt
+  // the glide: moving at once (a 0.1 s pick-up, no wait), then an even pace, slowing only over the last stretch
+  const GLIDE = (() => {
+    const N = 400, v = [], c = [0];
+    for (let i = 0; i <= N; i++) { const x = i / N, up = Math.min(x / 0.04, 1), dn = x < 0.55 ? 1 : Math.pow(Math.cos((x - 0.55) / 0.45 * Math.PI / 2), 1.6); v.push(up * up * (3 - 2 * up) * dn); }
+    for (let i = 1; i <= N; i++) c.push(c[i - 1] + (v[i - 1] + v[i]) / 2);
+    return c.map(x => x / c[N]);
+  })();
+  const glide = k => { const f = k * (GLIDE.length - 1), i = Math.floor(f); return i >= GLIDE.length - 1 ? 1 : GLIDE[i] + (GLIDE[i + 1] - GLIDE[i]) * (f - i); };
   const easeIO = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   const clamp01 = x => Math.min(Math.max(x, 0), 1);
   function setMode(m) { SEQ.mode = m; mainMat.uniforms.uMode.value = m; reset(); }
@@ -621,7 +622,7 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
     SEQ.t0 = clockT;
     const r = host.getBoundingClientRect();
     const target = scrollY + r.top + r.height * PANEL_TOP - 14;
-    scrollAnim = { from: scrollY, to: Math.min(target, document.documentElement.scrollHeight - innerHeight), at: clockT + 0.9, dur: reduceMotion ? 0.01 : 2.9 };
+    scrollAnim = { from: scrollY, to: Math.min(target, document.documentElement.scrollHeight - innerHeight), at: clockT, dur: reduceMotion ? 0.01 : 2.5 };
     mainMat.uniforms.uInkOn.value = 1;
     inkMat.uniforms.uSrcB.value.set(0.4957, 0.7508, 1);
     SEQ.inkUntil = clockT + 9;
@@ -640,12 +641,12 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
     let busy = false;
     const t = clockT, U = mainMat.uniforms;
     if (SEQ.t0 >= 0) {
-      if (t - SEQ.t0 > 1.2) inkMat.uniforms.uSrcB.value.z = 0;      // the drop is in; the field carries on by itself
-      [3.0, 3.45, 3.7].forEach((d, i) => { if (SEQ.start[i] < 0 && t - SEQ.t0 >= d) SEQ.start[i] = t; });
+      if (t - SEQ.t0 > 0.8) inkMat.uniforms.uSrcB.value.z = 0;      // the drop is in; the field carries on by itself
+      [1.75, 2.15, 2.4].forEach((d, i) => { if (SEQ.start[i] < 0 && t - SEQ.t0 >= d) SEQ.start[i] = t; });
     }
     if (scrollAnim) {
       const a = scrollAnim, k = clamp01((t - a.at) / a.dur);
-      if (t >= a.at) window.scrollTo(0, a.from + (a.to - a.from) * smoother(k));
+      if (t >= a.at) window.scrollTo(0, a.from + (a.to - a.from) * glide(k));
       if (k >= 1) scrollAnim = null;
       busy = true;
     }
@@ -654,7 +655,7 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
     for (let i = 0; i < 4; i++) {
       if (SEQ.start[i] >= 0) continue;
       const top = r.top + r.height * (1 - U.uRect.value[i].w);
-      if (top < innerHeight * 0.72 && (SEQ.t0 < 0 || t - SEQ.t0 > 3.6)) SEQ.start[i] = t;
+      if (top < innerHeight * 0.72 && (SEQ.t0 < 0 || t - SEQ.t0 > 2.5)) SEQ.start[i] = t;
     }
     for (let i = 0; i < 4; i++) {
       const s = SEQ.start[i];
@@ -674,8 +675,8 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
     }
     // the ink field
     if (t < SEQ.inkUntil) {
-      inkAcc += dt * 180;                                             // a fixed 180 steps a second, whatever the frame rate
-      const n = Math.min(Math.floor(inkAcc), 8); inkAcc -= n; if (inkAcc > 2) inkAcc = 0;
+      inkAcc += dt * 280;                                             // a fixed 280 steps a second, whatever the frame rate
+      const n = Math.min(Math.floor(inkAcc), 10); inkAcc -= n; if (inkAcc > 2) inkAcc = 0;
       inkMat.uniforms.uTime.value = t;
       for (let k = 0; k < n; k++) {
         inkMat.uniforms.uPrev.value = inkB.texture;

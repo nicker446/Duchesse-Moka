@@ -302,3 +302,15 @@
     - Phone unchanged, no errors.
     - The only 404 is the local server's favicon.
     - Screenshot: `docs/v54_choose_v2.jpg`.
+- **Choose page v3**: 落合 picked B. Two changes requested:
+  - The frame should not be traced clockwise; it should rise slowly like the figure.
+  - After the click the page should not wait; it should glide down at once, smoothly and at an even pace.
+  - **B frame**: no more tracing. The plaster level sinks over the frame (`lvF`, height normalised by the moulding's maximum), so the strongest lines and ridges come up first and then the whole profile. A faint rim follows the plaster line. The frame starts at 0, the figure at 26% of the panel's time, and a slow light turns over both.
+  - **Glide**: starts on the click (it waited 0.9 s before).
+    - The speed curve is integrated numerically: a 0.1 s pick-up, an even pace to 55% of the distance, then a cosine slow-down.
+    - It takes 2.5 s; measured scrollY 24 px at 0.08 s, then 542, 1103, and 1370 at 2.5 s.
+    - Panels now start at 1.75, 2.15 and 2.4 s. Panels scrolled to by hand need 2.5 s after the click.
+  - **Bean ink**:
+    - Faster, because the pile now leaves the screen sooner: 280 steps a second, bean growth 0.46, drop radius 0.022. The pile is nearly all gold by about 1 s.
+    - The panels' ink (scheme C) keeps its pace (×0.42).
+  - **Test**: page-clock screenshots and scroll sampling, no errors. Site published as choose v3.
