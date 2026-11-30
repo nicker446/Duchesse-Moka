@@ -20,11 +20,11 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
 .relief {
   position: relative;
   display: block;
-  /* desktop: just narrow enough that the first screen reaches the beans in the chest (image row ~830 of 1448); scaled evenly, never stretched */
+  /* desktop: just narrow enough that the first screen reaches the beans in the chest (image row ~830 of 1308); scaled evenly, never stretched */
   width: min(100%, calc(100vh * 1086 / 830));
   width: min(100%, calc(100dvh * 1086 / 830));
   max-width: 100%;
-  aspect-ratio: 1086 / 1448;
+  aspect-ratio: 1086 / 1308;
   margin: 0 auto;
   overflow: hidden;
   touch-action: pan-y;
@@ -43,11 +43,11 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
 
-/* the crest: centred in the arch, 420 x 294 of the 1086 x 1448 relief, top at 153 */
+/* the crest: centred in the arch, 420 x 294 of the 1086 x 1308 relief, top at 153 */
 .crest-wrap {
   position: absolute;
-  left: 30.663%; top: 10.566%;
-  width: 38.674%; height: 20.304%;
+  left: 30.663%; top: 11.697%;
+  width: 38.674%; height: 22.477%;
   pointer-events: none;
   perspective: 900px;
 }
@@ -100,7 +100,7 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
   const canvas = document.getElementById('gl');
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const MOBILE = !!window.DM_MOBILE;
-  const ASPECT = MOBILE ? 1086 / 2353 : 1086 / 1448;
+  const ASPECT = MOBILE ? 1086 / 2353 : 1086 / 1308;
 
   const DEFAULTS = {
     brush: 0.13, soft: 0.18, decay: 0.55, metallic: 0.53,
@@ -230,7 +230,7 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
 
       // 3) the pointer is a moving lamp: broad warm sheen + a small, restrained glint
       // when the pointer sits over the middle of the open lid, the lamp is turned down a little
-      vec2 lidD = (uCursor - vec2(0.515, 0.53)) / vec2(0.2, 0.09);
+      vec2 lidD = (uCursor - vec2(0.515, 0.4797)) / vec2(0.2, 0.0996);
       float lidDim = 1.0 - 0.4 * (1.0 - smoothstep(0.5, 1.2, length(lidD)));
       vec3 sheen = mix(cMid, cHigh, 0.65) * pow(nh, 10.0) * uLight * 0.85 * (0.35 + 0.65 * lamp) * lidDim;
       vec3 glint = vec3(1.0, 0.96, 0.88) * pow(nh, 70.0) * uSpec * 0.8 * lamp * lidDim;
@@ -547,8 +547,8 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
   const CP_DEFAULTS = { size: 0.89, rest: 0.92, tone: 1.07, grain: 0.09, satin: 0.48, sparkle: 0.45,
                         lift: 0.7, grow: 0.08, tilt: 1, shBlur: 6.5, shDist: 1, shAlpha: 0 };
   const CP = { ...CP_DEFAULTS };
-  // crest box in % of the relief: desktop 420 px wide at y 300 of 1086 x 1448; phone 640 px wide at y 700 of 1086 x 2353
-  const BOX = window.DM_MOBILE ? { cx: 50, cy: 29.749, w: 58.932, h: 19.040 } : { cx: 50, cy: 17.265, w: 38.674, h: 20.304 };
+  // crest box in % of the relief: desktop 420 px wide at y 250 of 1086 x 1308; phone 640 px wide at y 700 of 1086 x 2353
+  const BOX = window.DM_MOBILE ? { cx: 50, cy: 29.749, w: 58.932, h: 19.040 } : { cx: 50, cy: 19.113, w: 38.674, h: 22.477 };
   function applyCP() {
     const w = BOX.w * CP.size, h = BOX.h * CP.size;
     wrap.style.width = w + '%'; wrap.style.height = h + '%';

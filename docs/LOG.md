@@ -128,3 +128,9 @@
 - **v40（回到锚点）**：落合要求回到锚点。
   - `site/`、`pipeline/build.sh`、`tools/apply_mask.py` 恢复到标签 `anchor`：浮雕回到 1086×1448，外框底边回到原位，没有卡牌区。网站发布为 v40，调色台 v15。
   - v37–v39 的代码删掉了（提交 0b1774f 里还在），白模卡片原图留在 `assets/cards3/`，网站用过的卡片和纸移到不提交的 `build/v39/`。
+- **v41**：Luohe left a comment on the artifact: "把这个边框向上移" (move this frame up). Based on the anchor, I brought back only the frame part of v39:
+  - `tools/trim_relief.py` takes out the blank paper between the beans and the bottom edge of the frame (desktop rows 1195–1335), so the frame's bottom edge comes up to just below the beans. The relief goes from 1086×1448 to 1086×1308.
+  - The numbers in the page are converted to the new height.
+  - `pipeline/build.sh` and `tools/apply_mask.py` are updated to match.
+  - Nothing else from v37–v39 came back (no clicking the crest to send the hand down, no card area).
+  - Tested locally at 1440×900 (top and bottom of the page, hover gold on the crest) and on a 390×844 phone: no page errors, no horizontal scrolling, phone unchanged. Screenshot: `docs/v41_frame_up.jpg`. Site published as v41, tuner as v16.
