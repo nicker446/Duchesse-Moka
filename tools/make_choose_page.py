@@ -541,7 +541,7 @@ SEQ = r'''
   const cardCam = new THREE.Camera();
 
   // ---------- the crest-click sequence (desktop) ----------
-  const SEQ = { mode: 1, t0: -1, start: [-1, -1, -1, -1], prog: [0, 0, 0, 0], inkUntil: -1 };
+  const SEQ = { goldStart: [-1, -1, -1, -1], mode: 1, t0: -1, start: [-1, -1, -1, -1], prog: [0, 0, 0, 0], inkUntil: -1 };
   const DUR = [2.9, 3.2, 4.4, 2.1];                                  // seconds per panel, per scheme
   const PANEL_TOP = @APOLLO_TOP@;                                    // the Apollo panel's top, as a share of the relief's height
   const SRC = @SRCS@;                                                // scheme C: where the ink starts in each panel
@@ -558,7 +558,7 @@ SEQ = r'''
   const clamp01 = x => Math.min(Math.max(x, 0), 1);
   function setMode(m) { SEQ.mode = m; mainMat.uniforms.uMode.value = m; reset(); }
   function reset() {
-    SEQ.t0 = -1; SEQ.start = [-1, -1, -1, -1]; SEQ.prog = [0, 0, 0, 0]; SEQ.inkUntil = -1;
+    SEQ.t0 = -1; SEQ.start = [-1, -1, -1, -1]; SEQ.prog = [0, 0, 0, 0]; SEQ.inkUntil = -1; SEQ.goldStart = [-1, -1, -1, -1];
     mainMat.uniforms.uInkOn.value = 0; inkMat.uniforms.uSrcB.value.z = 0; inkMat.uniforms.uSrcC.value.forEach(v => v.z = 0);
     clearInk();
     scrollAnim = null;
@@ -650,21 +650,30 @@ SEQ = r'''
     const rs = -r.top * @H@ / r.height;
     let target = 0;
     for (let k = 0; k < ANCH.length - 1; k++) if (rs >= ANCH[k]) target = k + clamp01((rs - ANCH[k]) / (ANCH[k + 1] - ANCH[k]));
-    // (it no longer waits for a panel's figure to finish rising: the gold comes up with the carving, gated by its rise)
+    // the gold stays where it is until the next panel reaches the middle of the screen; then it hands over
+    // (judged on where the panels are now, so going up and coming down look the same at the same place)
+    const hrr = host.getBoundingClientRect(), atBot = scrollY >= document.documentElement.scrollHeight - innerHeight - 40;
+    const centered = i => { const R4 = U.uRect.value[i]; return hrr.top + hrr.height * (1 - (R4.y + R4.w) / 2) <= innerHeight * 0.6 || atBot; };
+    const ready = [true, true, centered(0), centered(1) || centered(2), centered(3)];
+    for (let k = 2; k < 5; k++) if (!ready[k]) { target = Math.min(target, k - 1 + 0.04); break; }
     const prev = goldS;
     const want = (target - goldS) * (1 - Math.exp(-2.2 * dt));
     goldS += Math.max(-0.9 * dt, Math.min(0.9 * dt, want));              // never faster than a liquid would run
     if (Math.abs(target - goldS) < 1e-4) goldS = target;
     const j = Math.min(Math.floor(goldS), 3), t = goldS - j;
     for (let k = 0; k < 5; k++) U.uLvl.value[k].set(0, 1);               // the rest: no gold (whatever is left melts away)
-    U.uLvl.value[j].set(1 - sstep(0.0, 0.62, t), 1);                     // leaving: drains from the top
-    U.uLvl.value[j + 1].set(sstep(0.15, 0.9, t), 0);                     // arriving: comes in, bean by bean
+    U.uLvl.value[j].set(1 - (j === 0 ? sstep(0.3, 0.85, t) : sstep(0.0, 0.62, t)), 1);   // leaving: drains from the top
+    U.uLvl.value[j + 1].set(j === 0 ? sstep(0.5, 1.0, t) : sstep(0.15, 0.9, t), 0);   // arriving (the beans: as they reach the middle of the screen)
     window.DM_GOLD.crest = U.uLvl.value[0].x;
     // the molten gold: a fixed 240 steps a second while anything is moving, and a few seconds after, to cool and settle
     let simming = false;
     let spreading = false;
+    const hr = host.getBoundingClientRect(), atBottom = scrollY >= document.documentElement.scrollHeight - innerHeight - 40;
     for (let i = 0; i < 4; i++) {
-      const st = SEQ.start[i], x = st < 0 ? 0 : clamp01((clockT - st - 0.15) / 4.2);
+      // the gold comes down once the panel is in the middle of the screen (落合), not as soon as it shows
+      const R4 = U.uRect.value[i], mid = hr.top + hr.height * (1 - (R4.y + R4.w) / 2);
+      if (SEQ.goldStart[i] < 0 && SEQ.start[i] >= 0 && (mid <= innerHeight * 0.6 || atBottom)) SEQ.goldStart[i] = clockT;
+      const st = SEQ.goldStart[i], x = st < 0 ? 0 : clamp01((clockT - st) / 5.0);
       const e = x * x * (3 - 2 * x);
       simMat.uniforms.uGP.value[i] = reduceMotion ? (st < 0 ? 0 : 1) : e;
       if (x > 0 && x < 1) spreading = true;

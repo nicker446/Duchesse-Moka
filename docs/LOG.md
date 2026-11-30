@@ -513,3 +513,18 @@
     - Leaving is still driven by the scroll.
     - With reduced motion, the gold is there at once.
   - **Test**: scrolled quickly from the beans to Apollo. The figure rises and the gold starts with it: the sun first (where it lands), then the lyre, then the beans by the hand last, over about 4 s. The middle row spreads the same way. No page errors. Screenshot `docs/v65_panel_gold_spreads.jpg`. Site published as choose v15.
+- **Choose page v16**: 落合 said the gold came down too soon. It should come down only once the reader has moved a part to the middle of the screen, and a little slower.
+  - **Panels**:
+    - A panel's gold spread now starts when the panel's middle reaches 60% of the screen height (or the page is within 40 px of its bottom, for Athena), not when its figure starts to rise. The carving still rises as it enters the screen, so the gold comes a beat later.
+    - The spread runs 5.0 s (was 4.2), eased in and out.
+  - **Hand-over**: the gold stays where it is until the next panel is in the middle of the screen. This is judged on where the panels are now, not whether they once were, so scrolling up and coming down look the same at the same place. Until then the beans keep their gold, and Apollo keeps his while the middle row is still low.
+  - **Beans**:
+    - The pile's anchor is now 400 (was 345). In the first stretch the crest lets go over t 0.3–0.85 and the beans fill over 0.5–1.0, so they turn gold as they reach the middle of the screen.
+    - `gold.png` was rebuilt for the new anchor; its pixels are unchanged.
+  - **Test**:
+    - Scroll 150: crest gold, beans plaster. Scroll 430: beans gold.
+    - Scroll 760: Apollo rises low on the screen without gold, and the beans keep theirs.
+    - Scroll 1180: Apollo's gold starts and spreads over about 5 s.
+    - Down to the bottom and back up: Athena gold at the bottom; Apollo fully gold again at 1290 on the way up; the crest gold at the top.
+    - No page errors.
+    - Screenshot `docs/v66_gold_at_mid_screen.jpg`. Site published as choose v16.

@@ -77,7 +77,7 @@ if __name__ == '__main__':
 # relief pixels. Anchors: the scroll position (top of the screen, in relief rows) at which each station holds the gold.
 STATIONS = [
     {'name': 'crest', 'anchor': 0},
-    {'name': 'pile', 'anchor': 345, 'rows': (0, 1276), 'entry': [(583, 712)], 'exit': [(583, 800)]},
+    {'name': 'pile', 'anchor': 400, 'rows': (0, 1276), 'entry': [(583, 712)], 'exit': [(583, 800)]},
     {'name': 'apollo', 'anchor': 900, 'rows': (1276, 1796), 'entry': [(643, 1341)], 'exit': [(612, 1452), (872, 1468)]},
     {'name': 'middle', 'anchor': 1600, 'rows': (1796, 2476), 'entry': [(449, 1937), (794, 1958)], 'exit': [(405, 2080), (801, 2040)]},
     {'name': 'athena', 'anchor': 2050, 'rows': (2476, 3050), 'entry': [(469, 2681)], 'exit': [(469, 2681)]},
