@@ -345,3 +345,29 @@
     - Click run: the glide ends at scrollY 1370, and the gold waits for Apollo to rise.
     - Phone unchanged; no errors except the local favicon.
     - Screenshot `docs/v55_gold_follows_reader.jpg`. Site published as choose v4.
+- **Choose page v5**: 落合's requests:
+  1. Remove the gold threads (too ugly).
+  2. When the gold leaves the chest for the first panel, the beans should lose it top to bottom, not bottom to top.
+  3. 落合 will paint and erase the gold areas on all the panels personally, Apollo's halo included.
+  4. A panel's gold should answer the pointer with moving light, like the carving above.
+  5. At the top of the page the crest's gold looked earth-yellow; it should be lit from above like under the pointer, keeping the hover motion.
+  - **Threads removed**: the pour shader and its uniforms are gone; `gold.json`'s streams stay as data only.
+  - **Order**: fill and drain are now computed in the shader. Both go top first: on arriving the gold runs in from the top, on leaving it drains from the top. The order is the row's place between that station's top and bottom gold rows, plus 14% noise. On the way back up it runs in reverse. `gold.png`'s G and B channels are no longer used.
+  - **Painter**: "涂金色" in the bottom-left panel opens the tool.
+    - Paint and erase with a soft round brush (3–80 px); a ring shows the brush under the pointer.
+    - Undo (12 steps, also ⌘Z), "restore the first version" (my polygons from `gold.png` R), "clear all", and save.
+    - While painting, all four panels show and everything painted shows gold.
+    - The painting lives on a canvas the size of the area below the main frame (1166×1774), used as a texture. After each stroke the page rescans the top and bottom rows of each station's gold, which drive the order.
+    - **Saving**: a PNG goes into the artifact's asset store; db doc `gold/paint` holds `{asset, savedAt, w, h, top}`, and the previous asset is deleted once the new one is saved. On load the page draws `/_blob/<asset>`. The capabilities `db` and `assets` were added.
+  - **Pointer light on the gold**: near the pointer (within about 0.1–0.5 of the height) the pointer is the lamp, so highlights and shading follow it; further away the gold keeps its own light from above-left. The trail's hover bronze on the main figures is unchanged.
+  - **Crest at rest**:
+    - When the page's gold is on the crest, the light rests just above the letters and drifts slowly, instead of sitting top-left far away.
+    - The satin term uses max(lift, funnel), as if lifted.
+    - Hover still lifts and tilts it, as before.
+  - **Test**:
+    - Scroll stops at 0, 180, 372, 700, 1000, 1290, 1880 and 2400, then 700 and 0: the pile drains from the top and refills in reverse.
+    - Pointer sweep over Apollo's sun changes its light.
+    - Paint, erase and undo work.
+    - Save outside claude.ai reports that it can't save.
+    - No page errors.
+    - Screenshot `docs/v56_gold_painter.jpg`. Site published as choose v5.

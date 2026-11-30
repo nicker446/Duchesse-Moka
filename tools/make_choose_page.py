@@ -38,14 +38,42 @@ sub('</style>', '''
 .chooser button:hover { background: rgba(255, 255, 255, 0.08); }
 .chooser button[aria-pressed="true"] { background: #e9d6ae; color: #2a2018; }
 .chooser .sep { height: 1px; background: rgba(255,255,255,0.18); margin: 3px 4px; }
-@media (max-width: 820px) { .chooser { display: none; } }
+.painter { position: fixed; right: 16px; bottom: 16px; z-index: 11; width: 236px; padding: 12px; border-radius: 14px;
+  background: rgba(36, 30, 24, 0.86); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: #efe6d8;
+  font: 13px/1.4 -apple-system, "PingFang SC", system-ui, sans-serif; box-shadow: 0 6px 24px rgba(0,0,0,0.2); display: grid; gap: 8px; }
+.painter[hidden] { display: none; }
+.painter b { font-weight: 600; }
+.painter p { margin: 0; opacity: 0.7; font-size: 12px; }
+.painter .row { display: flex; gap: 6px; }
+.painter button { all: unset; cursor: pointer; flex: 1; text-align: center; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,0.08); }
+.painter button:hover { background: rgba(255,255,255,0.14); }
+.painter button[aria-pressed="true"], .painter .primary { background: #e9d6ae; color: #2a2018; }
+.painter button:disabled { opacity: 0.5; cursor: default; }
+.painter label { display: flex; align-items: center; gap: 8px; }
+.painter input[type=range] { flex: 1; accent-color: #e9d6ae; }
+.painter #pStatus { font-size: 12px; opacity: 0.8; min-height: 1em; }
+.pring { position: fixed; z-index: 12; pointer-events: none; border-radius: 50%; border: 1.5px solid rgba(201, 150, 60, 0.95); box-shadow: 0 0 0 1px rgba(255,255,255,0.7); }
+.pring.erase { border-style: dashed; border-color: rgba(80, 60, 40, 0.9); }
+body.painting .relief { cursor: none !important; }
+@media (max-width: 820px) { .chooser, .painter { display: none; } }
 </style>''')
 sub('</main>', '''</main>
 <nav class="chooser" aria-label="卡牌出场方案">
   <span>点金色字 · 卡牌出场</span>
   <button data-m="0">A 光扫显形</button><button data-m="1">B 描框浮起</button><button data-m="2">C 墨晕</button><button data-m="3">D 翻牌</button>
   <i class="sep"></i><button data-r>重播</button>
-</nav>''')
+  <i class="sep"></i><button id="pOpen" aria-pressed="false">涂金色</button>
+</nav>
+<div class="painter" id="painter" hidden>
+  <b>涂金色</b>
+  <p>在卡片上按住拖动。四张卡全部显示，涂到的地方直接变金。</p>
+  <div class="row"><button data-tool="paint" aria-pressed="true">画</button><button data-tool="erase" aria-pressed="false">擦</button></div>
+  <label>笔刷 <input type="range" id="pSize" min="3" max="80" value="16"> <span id="pSizeV">16</span></label>
+  <div class="row"><button id="pUndo">撤销</button><button id="pReset">恢复最初</button><button id="pClear">全部清空</button></div>
+  <div class="row"><button id="pSave" class="primary">保存</button><button id="pDone">收起</button></div>
+  <span id="pStatus"></span>
+</div>
+<div class="pring" id="pRing" hidden></div>''')
 
 # ---------- shared GLSL ----------
 # ink simulation (one step); R = beans, G = panels.  cardfx: r = carving (figure or frame), g = height, b = figure
@@ -153,10 +181,9 @@ sub('''    uniform sampler2D uBase, uNormal, uMask, uTrail;''', '''    uniform s
     uniform vec2 uInkLight, uTexB, uWH;
     uniform sampler2D uGold;     // r = gilded parts, g = the order they fill, b = the order they empty
     uniform vec2 uLvl[5];        // per station: how full (0..1), and whether it is filling (0) or emptying (1)
-    uniform vec2 uSP[32];        // the pours: two of 16 points, relief pixels
-    uniform float uSS[32];       // distance along each pour at each point
-    uniform vec4 uSB[2];         // each pour's bounds
-    uniform vec3 uSH[2];         // each pour's head and tail (0..1 of its length) and its length''')
+    uniform vec2 uExt[5];        // per station: the top and bottom row its gold spans
+    uniform sampler2D uPaint;    // where 落合 has painted gold, below the main frame (alpha)
+    uniform float uPaintH, uPaintMode, uPointerOn;''')
 
 PANEL = r'''      vec3 base = texture2D(uBase, vUv).rgb;
       vec3 panelAdd = vec3(0.0);
@@ -232,25 +259,30 @@ sub('''      vec3 base = texture2D(uBase, vUv).rgb;
 ''', PANEL)
 
 sub('''      float reveal = max(trail, rip) * maskV;''', '''      float reveal = max(trail, rip) * maskV * (1.0 - bean);     // the pointer no longer gilds the beans
-      // the gold that follows the reader down the page
+      // the gold that follows the reader down the page; below the main frame it goes where 落合 paints it
       float goldOn = 0.0, goldFront = 0.0, lowerG = 0.0;
       if (uGoldOn > 0.0) {
-        vec3 gd = texture2D(uGold, vUv).rgb;
         float row = (1.0 - vUv.y) * uWH.y;
         vec2 lv = row < 1276.0 ? uLvl[1] : row < 1796.0 ? uLvl[2] : row < 2476.0 ? uLvl[3] : uLvl[4];
+        vec2 ext = row < 1276.0 ? uExt[1] : row < 1796.0 ? uExt[2] : row < 2476.0 ? uExt[3] : uExt[4];   // top and bottom row of its gold
         lowerG = step(1276.0, row);
-        float part = lowerG > 0.5 ? gd.r : max(bean, gd.r);
-        float o = lv.y > 0.5 ? gd.b : gd.g;
+        float part = bean;
+        if (lowerG > 0.5) part = texture2D(uPaint, vec2(vUv.x, 1.0 - (row - 1276.0) / uPaintH)).a;
+        float yn = clamp((row - ext.x) / max(ext.y - ext.x, 1.0), 0.0, 1.0);
+        // top first, coming and going: arriving it runs down, leaving it drains from the top
+        float o = (lv.y > 0.5 ? 1.0 - yn : yn) * 0.86 + 0.14 * (0.5 + 0.5 * fbm(vUv * ar * 14.0));
         float e = lv.x * 1.1 - 0.04 - o;
         float risen = 1.0;                                                  // a panel's gold only once its figure is there
         for (int i = 0; i < 4; i++) {
           vec4 Rc = uRect[i];
           if (vUv.x >= Rc.x && vUv.x <= Rc.z && vUv.y >= Rc.y && vUv.y <= Rc.w) risen = smoothstep(0.55, 0.95, uProg[i]);
         }
-        part *= risen;
+        part *= mix(risen, 1.0, uPaintMode);
         goldOn = smoothstep(0.0, 0.045, e) * part;
         goldFront = smoothstep(-0.04, 0.0, e) * (1.0 - smoothstep(0.0, 0.045, e)) * part;   // the wet edge, a shade deeper
-        if (lowerG > 0.5) bean = gd.r;                                      // the figures' gold takes the beans' palette
+        float painting = uPaintMode * lowerG;                               // while painting: everything painted shows
+        goldOn = mix(goldOn, part, painting); goldFront *= 1.0 - painting;
+        if (lowerG > 0.5) bean = part;                                      // the figures' gold takes the beans' palette
         reveal = max(reveal, max(goldOn, goldFront * 0.45));
       }''')
 sub('''      n = normalize(vec3(n.xy * uBump, n.z));''', '''      n = normalize(vec3(n.xy * uBump, n.z));
@@ -261,7 +293,9 @@ sub('''      n = normalize(vec3(n.xy * uBump, n.z));''', '''      n = normalize(
       }''')
 sub('''      vec2 toLight = (uCursor - vUv) * ar;''', '''      // gold keeps its own light, from above left, drifting a little so it never looks printed
       vec2 own = vUv + vec2(-0.09, 0.12) + 0.025 * vec2(sin(uTime * 0.5), cos(uTime * 0.37));
-      vec2 lightAt = mix(uCursor, own, max(goldOn, goldFront) * (1.0 - trail * maskV * (1.0 - bean)));
+      // ... and near the pointer the pointer is the lamp, as over the carving above
+      float nearP = uPointerOn * (1.0 - smoothstep(0.1, 0.5, length((uCursor - vUv) * ar)));
+      vec2 lightAt = mix(uCursor, mix(own, uCursor, nearP), max(goldOn, goldFront) * (1.0 - trail * maskV * (1.0 - bean)));
       vec2 toLight = (lightAt - vUv) * ar;''')
 sub('''                 + cHigh * front * 0.22 * maskV;                 // the wave front catches a bright edge''', '''                 + cHigh * front * 0.22 * maskV                  // the wave front catches a bright edge
                  - ramp * goldFront * 0.45;                       // the gold's wet edge''')
@@ -279,39 +313,6 @@ sub('''      vec3 col = mix(base, lit, reveal);''', '''      vec3 col = mix(base
         float sd = length(max(dq, 0.0)) + min(max(dq.x, dq.y), 0.0);
         float sh = 1.0 - smoothstep(-blur, blur, sd);
         col *= 1.0 - sh * 0.2 * clamp(cd.y / 70.0, 0.0, 1.0);
-      }
-      // the pours: a thread of liquid gold running from one station to the next, a drop swelling at its head
-      if (uGoldOn > 0.0) {
-        for (int j = 0; j < 2; j++) {
-          vec3 shd = uSH[j];
-          if (shd.x <= shd.y + 0.001) continue;
-          vec4 bb = uSB[j];
-          if (pxy.x < bb.x || pxy.x > bb.z || pxy.y < bb.y || pxy.y > bb.w) continue;
-          float best = 1e9, bestS = 0.0, side = 1.0, bestSh = 1e9;
-          vec2 ps2 = pxy - vec2(3.0, 5.0);
-          for (int i = 0; i < 15; i++) {
-            vec2 a = uSP[j * 16 + i], b2 = uSP[j * 16 + i + 1], ab = b2 - a;
-            float l2 = max(dot(ab, ab), 1e-4);
-            float h = clamp(dot(pxy - a, ab) / l2, 0.0, 1.0);
-            float d = length(pxy - a - ab * h);
-            if (d < best) { best = d; bestS = mix(uSS[j * 16 + i], uSS[j * 16 + i + 1], h); side = sign(ab.x * (pxy.y - a.y) - ab.y * (pxy.x - a.x) + 1e-5); }
-            float h2 = clamp(dot(ps2 - a, ab) / l2, 0.0, 1.0);
-            bestSh = min(bestSh, length(ps2 - a - ab * h2));
-          }
-          float headPx = shd.x * shd.z, tailPx = shd.y * shd.z;
-          float vis = smoothstep(tailPx - 1.0, tailPx + 8.0, bestS) * (1.0 - smoothstep(headPx - 0.5, headPx + 1.5, bestS));
-          float toHead = headPx - bestS;
-          float w = 2.0 + 0.45 * sin(bestS * 0.09 - uTime * 6.0) + 1.7 * exp(-max(toHead, 0.0) * 0.14);
-          float cov = (1.0 - smoothstep(w - 0.9, w + 0.6, best)) * vis;
-          float covSh = (1.0 - smoothstep(w - 1.0, w + 5.0, bestSh)) * vis;
-          col *= 1.0 - covSh * 0.14;
-          float x = clamp(best / w, 0.0, 1.0) * side;
-          float body = sqrt(max(1.0 - x * x, 0.0));
-          float hl = exp(-pow((x + 0.38) / 0.26, 2.0));
-          float flow = 0.86 + 0.14 * sin(bestS * 0.12 - uTime * 9.0);
-          vec3 g = mix(vec3(0.36, 0.24, 0.08), vec3(0.82, 0.62, 0.27), body) * flow + vec3(1.0, 0.92, 0.66) * hl * 0.6;
-          col = mix(col, g, cov);
-        }
       }''')
 
 # ---------- relief script ----------
@@ -322,7 +323,12 @@ for n in ORDER:
     srcs.append([(fx_ + fw * 0.5) / W, 1 - (fy_ + fh * 0.42) / H])
 sub('''  const tBase = tex('base' + SFX + '.jpg'), tNormal = tex('normal' + SFX + '.jpg'), tMask = tex('mask' + SFX + '.jpg');''',
     '''  const tBase = tex('base' + SFX + '.jpg'), tNormal = tex('normal' + SFX + '.jpg'), tMask = tex('mask' + SFX + '.jpg');
-  const tPlain = MOBILE ? tBase : tex('base_plain.jpg'), tFrames = MOBILE ? tBase : tex('base_frames.jpg'), tFx = MOBILE ? tBase : tex('cardfx.jpg'), tGold = MOBILE ? tBase : tex('gold.png');''')
+  const tPlain = MOBILE ? tBase : tex('base_plain.jpg'), tFrames = MOBILE ? tBase : tex('base_frames.jpg'), tFx = MOBILE ? tBase : tex('cardfx.jpg'), tGold = MOBILE ? tBase : tex('gold.png');
+  // the gold painting below the main frame: a canvas the page paints into, shown through a texture
+  const PAINT_Y0 = 1276, PAINT_W = @W@, PAINT_H = @H@ - 1276;
+  const paintCv = document.createElement('canvas'); paintCv.width = PAINT_W; paintCv.height = PAINT_H;
+  const pctx = paintCv.getContext('2d', { willReadFrequently: true });
+  const tPaint = new THREE.CanvasTexture(paintCv); tPaint.minFilter = THREE.LinearFilter; tPaint.generateMipmaps = false;''')
 sub('''    if (loaded < 3) return;''', '''    if (loaded < (MOBILE ? 3 : 7)) return;''')
 sub('''  let rtB = new THREE.WebGLRenderTarget(TW, TH, rtOpts);''', '''  let rtB = new THREE.WebGLRenderTarget(TW, TH, rtOpts);
   // the ink field: half-float where the GPU can draw into it (smooth washes), bytes otherwise (the growth never stalls)
@@ -357,8 +363,8 @@ sub('''      uBeanDeep: { value: new THREE.Color() }, uBeanMid: { value: new THR
       uCardPx: {{ value: {json.dumps([P[n]['px'] for n in ORDER])}.map(r => new THREE.Vector4(...r)) }},
       uMode: {{ value: 0 }}, uInkOn: {{ value: 0 }}, uGoldOn: {{ value: MOBILE ? 0 : 1 }}, uGold: {{ value: tGold }},
       uLvl: {{ value: [0, 1, 2, 3, 4].map(() => new THREE.Vector2(0, 0)) }},
-      uSP: {{ value: Array.from({{ length: 32 }}, () => new THREE.Vector2(-1e4, -1e4)) }}, uSS: {{ value: new Array(32).fill(0) }},
-      uSB: {{ value: [0, 1].map(() => new THREE.Vector4(0, 0, 0, 0)) }}, uSH: {{ value: [0, 1].map(() => new THREE.Vector3(0, 0, 1)) }},
+      uExt: {{ value: [[0, 1], [699, 1185], [1276, 1796], [1796, 2476], [2476, {H}]].map(e => new THREE.Vector2(...e)) }},
+      uPaint: {{ value: tPaint }}, uPaintH: {{ value: {H} - 1276 }}, uPaintMode: {{ value: 0 }}, uPointerOn: {{ value: 0 }},
       uInkLight: {{ value: new THREE.Vector2({560 / W:.4f}, {1 - 520 / H:.4f}) }},
       uTexB: {{ value: new THREE.Vector2(1 / {W}, 1 / {H}) }}, uWH: {{ value: new THREE.Vector2({W}, {H}) }},
     }},''')
@@ -483,21 +489,13 @@ SEQ = r'''
   const GOLD = @GOLD@;
   const ANCH = GOLD.stations.map(s => s.anchor);
   const sstep = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
-  const PATHS = GOLD.streams.map(group => group.map(cp => {
-    const P = [], N = 16;                                              // Catmull-Rom through the control points, 16 samples
-    for (let i = 0; i < N; i++) {
-      const f = i / (N - 1) * (cp.length - 1), k = Math.min(Math.floor(f), cp.length - 2), u = f - k;
-      const p0 = cp[Math.max(k - 1, 0)], p1 = cp[k], p2 = cp[k + 1], p3 = cp[Math.min(k + 2, cp.length - 1)];
-      const c = (a, b, c2, d) => 0.5 * ((2 * b) + (-a + c2) * u + (2 * a - 5 * b + 4 * c2 - d) * u * u + (-a + 3 * b - 3 * c2 + d) * u * u * u);
-      P.push([c(p0[0], p1[0], p2[0], p3[0]), c(p0[1], p1[1], p2[1], p3[1])]);
-    }
-    const S = [0]; for (let i = 1; i < N; i++) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
-    const xs = P.map(p => p[0]), ys = P.map(p => p[1]);
-    return { P, S, len: S[N - 1], bb: [Math.min(...xs) - 14, Math.min(...ys) - 14, Math.max(...xs) + 14, Math.max(...ys) + 14] };
-  }));
-  let goldS = 0, goldJ = -1;
+  let goldS = 0, pointerAmt = 0;
   window.DM_GOLD = { crest: 1 };
   function stepGold(dt) {
+    const U = mainMat.uniforms;
+    const pa = pointerAmt;
+    pointerAmt += ((hovering ? 1 : 0) - pointerAmt) * (1 - Math.exp(-6 * dt));
+    U.uPointerOn.value = pointerAmt;
     const r = host.getBoundingClientRect();
     const rs = -r.top * @H@ / r.height;
     let target = 0;
@@ -510,28 +508,43 @@ SEQ = r'''
     goldS += Math.max(-0.85 * dt, Math.min(0.85 * dt, want));            // never faster than a liquid would run
     if (Math.abs(target - goldS) < 1e-4) goldS = target;
     const j = Math.min(Math.floor(goldS), 3), t = goldS - j;
-    const U = mainMat.uniforms;
     for (let k = 0; k < 5; k++) U.uLvl.value[k].set(0, 0);
-    U.uLvl.value[j].set(1 - sstep(0.12, 0.62, t), 1);                    // emptying, towards its way out
-    U.uLvl.value[j + 1].set(sstep(0.42, 0.95, t), 0);                    // filling, from where the pour lands
+    U.uLvl.value[j].set(1 - sstep(0.05, 0.55, t), 1);                    // leaving: drains from the top
+    U.uLvl.value[j + 1].set(sstep(0.4, 0.95, t), 0);                     // arriving: runs in from the top
     window.DM_GOLD.crest = U.uLvl.value[0].x;
-    if (j !== goldJ) {                                                   // load this stretch's pours
-      goldJ = j;
-      for (let i = 0; i < 2; i++) {
-        const pth = PATHS[j][i];
-        for (let k = 0; k < 16; k++) {
-          if (pth) { U.uSP.value[i * 16 + k].set(pth.P[k][0], pth.P[k][1]); U.uSS.value[i * 16 + k] = pth.S[k]; }
-          else U.uSP.value[i * 16 + k].set(-1e4, -1e4);
-        }
-        if (pth) U.uSB.value[i].set(...pth.bb); else U.uSB.value[i].set(0, 0, 0, 0);
+    return goldS !== prev || Math.abs(pointerAmt - pa) > 1e-3;
+  }
+
+  // ---------- painting the gold (落合 paints and erases where the figures below are gilded) ----------
+  const STRIPS = [[0, 520], [520, 1200], [1200, PAINT_H]];             // the paint canvas rows of stations 2, 3, 4
+  function paintChanged(full) {
+    tPaint.needsUpdate = true; dirty = true;
+    if (!full) return;
+    const d = pctx.getImageData(0, 0, PAINT_W, PAINT_H).data;
+    STRIPS.forEach(([a, b], i) => {
+      let top = -1, bot = -1;
+      for (let y = a; y < b; y++) {
+        let any = false;
+        for (let x = 0, o = (y * PAINT_W) * 4 + 3; x < PAINT_W; x += 2, o += 8) if (d[o] > 24) { any = true; break; }
+        if (any) { if (top < 0) top = y; bot = y; }
       }
-    }
-    for (let i = 0; i < 2; i++) {
-      const pth = PATHS[j][i];
-      U.uSH.value[i].set(pth ? sstep(0.08, 0.55, t) : 0, pth ? sstep(0.45, 0.92, t) : 0, pth ? pth.len : 1);
-    }
-    const pouring = t > 0.06 && t < 0.94;
-    return goldS !== prev || pouring;
+      const e = mainMat.uniforms.uExt.value[i + 2];
+      if (top < 0) e.set(PAINT_Y0 + a, PAINT_Y0 + b); else e.set(PAINT_Y0 + top, PAINT_Y0 + bot + 1);
+    });
+  }
+  function paintFromGoldPng() {
+    return new Promise(res => {
+      const im = new Image();
+      im.onload = () => {
+        const c = document.createElement('canvas'); c.width = PAINT_W; c.height = PAINT_H;
+        const g = c.getContext('2d'); g.drawImage(im, 0, -PAINT_Y0);
+        const d = g.getImageData(0, 0, PAINT_W, PAINT_H);
+        for (let i = 0; i < d.data.length; i += 4) { d.data[i + 3] = d.data[i]; d.data[i] = d.data[i + 1] = d.data[i + 2] = 255; }
+        pctx.clearRect(0, 0, PAINT_W, PAINT_H); pctx.putImageData(d, 0, 0); paintChanged(true); res();
+      };
+      im.onerror = () => res();
+      im.src = 'gold.png';
+    });
   }
   window.DM_SEQ = { begin, reset, setMode, get mode() { return SEQ.mode; }, get t() { return SEQ.t0 < 0 ? -1 : clockT - SEQ.t0; } };
 '''
@@ -559,6 +572,93 @@ sub('''  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams };''', '''  w
     btns.forEach(b => b.addEventListener('click', () => { setMode(+b.dataset.m); mark(); }));
     document.querySelector('.chooser [data-r]').addEventListener('click', () => { reset(); setTimeout(begin, 800); });
     mark();
+
+    // ---------- the painter ----------
+    const $ = id => document.getElementById(id);
+    const pz = $('painter'), ring = $('pRing');
+    let painting = false, tool = 'paint', size = 16, stroke = null, undo = [];
+    const status = t => { $('pStatus').textContent = t; };
+    function setPainting(on) {
+      painting = on; pz.hidden = !on; document.body.classList.toggle('painting', on);
+      $('pOpen').setAttribute('aria-pressed', on ? 'true' : 'false');
+      mainMat.uniforms.uPaintMode.value = on ? 1 : 0;
+      if (on) for (let i = 0; i < 4; i++) SEQ.start[i] = clockT - 100;      // every panel shown while painting
+      ring.hidden = true; dirty = true;
+    }
+    $('pOpen').addEventListener('click', () => setPainting(!painting));
+    $('pDone').addEventListener('click', () => setPainting(false));
+    pz.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => {
+      tool = b.dataset.tool; pz.querySelectorAll('[data-tool]').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+    }));
+    $('pSize').addEventListener('input', e => { size = +e.target.value; $('pSizeV').textContent = size; });
+    const toPaint = (cx, cy) => { const r = host.getBoundingClientRect(); return [(cx - r.left) / r.width * PAINT_W, (cy - r.top) / r.height * @H@ - PAINT_Y0, r]; };
+    function dab(x, y) {
+      const g = pctx.createRadialGradient(x, y, 0, x, y, size);
+      g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.55, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      pctx.globalCompositeOperation = tool === 'erase' ? 'destination-out' : 'source-over';
+      pctx.fillStyle = g; pctx.beginPath(); pctx.arc(x, y, size, 0, Math.PI * 2); pctx.fill();
+      pctx.globalCompositeOperation = 'source-over';
+    }
+    function snapshot() {
+      const c = document.createElement('canvas'); c.width = PAINT_W; c.height = PAINT_H; c.getContext('2d').drawImage(paintCv, 0, 0);
+      undo.push(c); if (undo.length > 12) undo.shift();
+    }
+    host.addEventListener('pointerdown', e => {
+      if (!painting || e.button !== 0) return;
+      e.preventDefault(); e.stopPropagation(); host.setPointerCapture(e.pointerId);
+      snapshot();
+      const [x, y] = toPaint(e.clientX, e.clientY); stroke = [x, y]; dab(x, y); paintChanged(false);
+    }, true);
+    host.addEventListener('pointermove', e => {
+      if (!painting) return;
+      const [x, y, r] = toPaint(e.clientX, e.clientY);
+      const d = size * 2 * r.width / PAINT_W;
+      ring.hidden = y < 0; ring.style.width = ring.style.height = d + 'px'; ring.style.left = (e.clientX - d / 2) + 'px'; ring.style.top = (e.clientY - d / 2) + 'px';
+      ring.classList.toggle('erase', tool === 'erase');
+      if (!stroke) return;
+      const [x0, y0] = stroke, n = Math.max(1, Math.ceil(Math.hypot(x - x0, y - y0) / (size * 0.25)));
+      for (let i = 1; i <= n; i++) dab(x0 + (x - x0) * i / n, y0 + (y - y0) * i / n);
+      stroke = [x, y]; paintChanged(false);
+    }, true);
+    const end = () => { if (stroke) { stroke = null; paintChanged(true); status('有改动，记得保存'); } };
+    addEventListener('pointerup', end); host.addEventListener('pointercancel', end);
+    host.addEventListener('pointerleave', () => { ring.hidden = true; });
+    $('pUndo').addEventListener('click', () => { const c = undo.pop(); if (!c) return; pctx.clearRect(0, 0, PAINT_W, PAINT_H); pctx.drawImage(c, 0, 0); paintChanged(true); status('撤销了一步'); });
+    $('pReset').addEventListener('click', async () => { snapshot(); await paintFromGoldPng(); status('已恢复成最初的范围（还没保存）'); });
+    $('pClear').addEventListener('click', () => { snapshot(); pctx.clearRect(0, 0, PAINT_W, PAINT_H); paintChanged(true); status('已全部清空（还没保存）'); });
+    addEventListener('keydown', e => { if (painting && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $('pUndo').click(); } });
+
+    // saving: the painting goes to the artifact's own storage; the page loads it next time
+    const use = name => (window.claude && window.claude.use) ? window.claude.use(name).catch(() => null) : Promise.resolve(null);
+    $('pSave').addEventListener('click', async () => {
+      const [assets, db] = await Promise.all([use('assets'), use('db')]);
+      if (!assets || !db) { status('这里不能保存（需要在 claude.ai 里打开）'); return; }
+      $('pSave').disabled = true; status('保存中…');
+      try {
+        const blob = await new Promise(res => paintCv.toBlob(res, 'image/png'));
+        const up = await assets.upload(blob, { type: 'image/png' });
+        const old = await db.doc('gold/paint').get();
+        await db.doc('gold/paint').set({ asset: up.id, savedAt: new Date().toISOString(), w: PAINT_W, h: PAINT_H, top: PAINT_Y0 });
+        const prev = old.exists ? old.data() : null;
+        if (prev && prev.asset && prev.asset !== up.id) assets.delete(prev.asset).catch(() => {});
+        status('已保存 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) + '，告诉 Claude 同步到主页');
+      } catch (err) { status(err && err.code === 'rate_limited' ? '保存太频繁，稍等再试' : '保存失败，请再试一次'); }
+      finally { $('pSave').disabled = false; }
+    });
+    (async () => {
+      await paintFromGoldPng();
+      const db = await use('db');
+      if (!db) return;
+      try {
+        const snap = await Promise.race([db.doc('gold/paint').get(), new Promise((_, r) => setTimeout(() => r('timeout'), 10000))]);
+        const v = snap && snap.exists ? snap.data() : null;
+        if (v && v.asset) {
+          const im = new Image();
+          im.onload = () => { pctx.clearRect(0, 0, PAINT_W, PAINT_H); pctx.drawImage(im, 0, 0); paintChanged(true); status('已载入上次保存的涂色'); };
+          im.src = '/_blob/' + v.asset;
+        }
+      } catch (e) { /* nothing saved yet */ }
+    })();
   }''')
 
 # ---------- crest: a click on the letters starts it, and the crest gives a little under it ----------
@@ -566,6 +666,13 @@ sub('''    host.addEventListener('pointerleave', () => { inHost = false; nearT =
     host.addEventListener('pointermove', () => host.classList.toggle('crest-hot', onLetters(px, py)));
     host.addEventListener('click', e => { track(e); if (onLetters(px, py) && window.DM_SEQ) { pressAt = performance.now(); window.DM_SEQ.begin(); } });''')
 sub('''    uniform float uGold, uLift, uAspect, uTime, uRest, uTone, uGrain, uSatin, uSparkle;''', '''    uniform float uGold, uLift, uAspect, uTime, uRest, uTone, uGrain, uSatin, uSparkle, uFunnel;''')
+sub('''      vec3 gold = body + mix(gMid, gHigh, 0.6) * (satin * (uSatin + 0.2 * uLift) + rim * 0.45) * uTone + vec3(1.0, 0.94, 0.78) * sparkle;''',
+    '''      vec3 gold = body + mix(gMid, gHigh, 0.6) * (satin * (uSatin + 0.2 * max(uLift, uFunnel)) + rim * 0.45) * uTone + vec3(1.0, 0.94, 0.78) * sparkle;''')
+sub('''    lx = ease(lx, inHost ? px : 0.2, 12, dt);
+    ly = ease(ly, inHost ? py : -0.4, 12, dt);''', '''    // at the top of the page, the gold crest is lit from just above, as if the pointer were there, the light drifting slowly
+    const fG = window.DM_GOLD ? window.DM_GOLD.crest : 0, tt = now / 1000;
+    lx = ease(lx, inHost ? px : 0.2 + fG * (0.3 + 0.16 * Math.sin(tt * 0.35)), 12, dt);
+    ly = ease(ly, inHost ? py : -0.4 + fG * (0.22 + 0.05 * Math.sin(tt * 0.27)), 12, dt);''')
 sub('''      vec3 col = mix(plaster, gold, uGold);''', '''      // the gold the page keeps at the top: as the reader scrolls on it draws down into a funnel at the crest's foot
       vec2 fq = vUv * vec2(9.0, 6.0);
       vec2 fi = floor(fq), ff = fract(fq); ff = ff * ff * (3.0 - 2.0 * ff);
@@ -583,6 +690,7 @@ sub('''    crest.style.transform = `translateY(${(-CP.lift * lift).toFixed(2)}%)
     '''    const pk = Math.min((now - pressAt) / 520, 1), press = pk < 1 ? Math.sin(Math.PI * pk) * Math.exp(-pk * 2.2) : 0;   // pressed in, springs back
     crest.style.transform = `translateY(${(-CP.lift * lift * (1 - press)).toFixed(2)}%) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale(${(1 + CP.grow * lift - 0.05 * press).toFixed(4)})`;''')
 
+src = src.replace('@W@', str(W)).replace('@H@', str(H))
 (S / 'choose.html').write_text(src)
 head = '<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body>'
 (S / 'choose_preview.html').write_text(head + src + '</body></html>')
