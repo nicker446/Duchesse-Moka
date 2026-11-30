@@ -125,3 +125,6 @@
      - `pipeline/build.sh` 末尾加了这一步；`tools/apply_mask.py` 收到 1448 行的蒙版时会同样裁剪。
      - 手机版不变。
   - 本地 Playwright（1440×900）真点品牌字测过整段流程，1280×1000 和手机 390×844 加载正常，没有页面报错。截图在 `docs/v39_flow_down.jpg`、`docs/v39_beans_open.jpg`、`docs/v39_cards.jpg`。网站发布为 v39。
+- **v40（回到锚点）**：落合要求回到锚点。
+  - `site/`、`pipeline/build.sh`、`tools/apply_mask.py` 恢复到标签 `anchor`：浮雕回到 1086×1448，外框底边回到原位，没有卡牌区。网站发布为 v40，调色台 v15。
+  - v37–v39 的代码删掉了（提交 0b1774f 里还在），白模卡片原图留在 `assets/cards3/`，网站用过的卡片和纸移到不提交的 `build/v39/`。
