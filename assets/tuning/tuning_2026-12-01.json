@@ -1,0 +1,7 @@
+{
+  "crest": {"grain": 0.09, "rest": 0.92, "satin": 0.48, "sparkle": 0.45, "tone": 1.07},
+  "relief": {"ambient": 0.1, "beanDeep": "#220e02", "beanGold": 0.57, "beanHigh": "#e5b35d", "beanMetal": 0.88, "beanMid": "#8f5b24",
+             "bronze": "#d1d1d1", "bronzeDeep": "#545454", "bronzeHigh": "#fcfcfc", "brush": 0.07, "bump": 1.73, "decay": 1.91,
+             "light": 0.41, "metallic": 0.7, "soft": 0.17, "spec": 1},
+  "savedAt": "2026-12-01T08:38:25.687Z"
+}

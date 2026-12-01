@@ -1235,6 +1235,21 @@ sub('''      introRunning = p < 1;
     if (!MOBILE) { mainMat.uniforms.uIntro.value = 2; introRunning = false; }   // on desktop the opening is the crest's''')
 src = (src.replace('@W@', str(W)).replace('@H@', '(window.DM_RH)').replace('@PHONE_H@', str(LAYOUTS['phone']['RH']))
        .replace('@L_PHONE@', json.dumps(LAYOUTS['phone'], separators=(',', ':'))).replace('@L_DESK@', json.dumps(LAYOUTS['desk'], separators=(',', ':'))))
+# 落合 2026-12-01: the silver metal saved in the tuner goes on this page only (the homepage keeps its own settings).
+# Only the colours and finish; nothing else from the tuner's older page comes with it.
+import re
+TUNING = json.loads((root / 'assets/tuning/tuning_2026-12-01.json').read_text())
+def put(block_name, values):
+    global src
+    m = re.search(r'const ' + block_name + r' = \{(.*?)\};', src, re.S); assert m, block_name
+    body = m.group(1)
+    for k, v in values.items():
+        val = f"'{v}'" if isinstance(v, str) else repr(round(float(v), 3))
+        if isinstance(v, str): assert re.fullmatch(r'#[0-9a-fA-F]{6}', v), (k, v)
+        body, n = re.subn(r'(\b' + re.escape(k) + r':\s*)([^,\n}]+)', lambda mm: mm.group(1) + val, body, count=1)
+        assert n == 1, k
+    src = src[:m.start(1)] + body + src[m.end(1):]
+put('DEFAULTS', TUNING['relief']); put('CP_DEFAULTS', TUNING['crest'])
 (S / 'choose.html').write_text(src)
 head = '<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body>'
 (S / 'choose_preview.html').write_text(head + src + '</body></html>')
