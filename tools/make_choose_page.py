@@ -20,6 +20,23 @@ R = json.loads((S / 'cards/rects.json').read_text())
 W, H, P = R['W'], R['H'], R['panels']
 ORDER = ['apollo', 'dionysus', 'urn_goddess', 'athena']
 
+# 落合 2026-12-01: phones get their own layout (tools/make_phone_assets.py): the same main relief and Apollo, then the two
+# side-by-side panels stacked one per row, larger; every map has a phone copy (<name>_p). The page picks one layout as it
+# loads (window.DM_L) and runs the desktop code on either.
+def layout_of(rects_file, gold_file):
+    RR = json.loads((S / 'cards' / rects_file).read_text()); HH, PP = RR['H'], RR['panels']
+    px = lambda n: PP[n]['px']
+    return {
+        'RH': HH,
+        'ath': px('athena')[1],                                                     # where the last station starts
+        'rects': [[round(px(n)[0] / W, 6), round(1 - (px(n)[1] + px(n)[3]) / HH, 6), round((px(n)[0] + px(n)[2]) / W, 6), round(1 - px(n)[1] / HH, 6)] for n in ORDER],
+        'srcs': [[round((PP[n]['fig'][0] + PP[n]['fig'][2] * 0.5) / W, 5), round(1 - (PP[n]['fig'][1] + PP[n]['fig'][3] * 0.42) / HH, 5)] for n in ORDER],
+        'apolloTop': round(px('apollo')[1] / HH, 6),
+        'mids': [0, 700, px('apollo')[1] + px('apollo')[3] / 2, px('dionysus')[1] + px('dionysus')[3] / 2, px('athena')[1] + px('athena')[3] / 2],
+        'gold': json.loads((S / 'cards' / gold_file).read_text()),
+    }
+LAYOUTS = {'desk': layout_of('rects.json', 'gold.json'), 'phone': layout_of('rects_p.json', 'gold_p.json')}
+
 def sub(old, new, count=1):
     global src
     assert src.count(old) == count, (old[:70], src.count(old))
@@ -93,6 +110,24 @@ sub('</main>', '''</main>
 <div class="pring" id="pRing" hidden></div>
 <div class="zoomer" id="zoomer" hidden><canvas id="zCv"></canvas></div>''')
 
+# ---------- phones: the same page on the phone layout ----------
+sub("""    window.DM_MOBILE = mq.matches;""", """    window.DM_PHONE = mq.matches; window.DM_MOBILE = false;      // 落合 2026-12-01: phones run everything too, on their own layout
+    window.DM_L = window.DM_PHONE ? @L_PHONE@ : @L_DESK@;
+    window.DM_RH = window.DM_L.RH;
+    window.DM_PF = n => window.DM_PHONE ? n.replace(/\\.(jpg|png)$/, '_p.$1') : n;""")
+sub("""      t = setTimeout(() => { if (mq.matches !== window.DM_MOBILE) location.reload(); }, 400);""",
+    """      t = setTimeout(() => { if (mq.matches !== window.DM_PHONE) location.reload(); }, 400);""")
+sub("""  const ASPECT = MOBILE ? 1086 / 2353 : 1166 / 3050;""", """  const ASPECT = 1166 / window.DM_RH;""")
+sub("""  const SFX = MOBILE ? '_m' : '';""", """  const SFX = window.DM_PHONE ? '_p' : '';""")
+sub("""  const BOX = window.DM_MOBILE ? { cx: 50, cy: 29.749, w: 58.932, h: 19.040 } : { cx: 50, cy: 8.197, w: 36.021, h: 9.639 };""",
+    """  const BOX = { cx: 50, cy: 250 / window.DM_RH * 100, w: 36.021, h: 294 / window.DM_RH * 100 };   // the crest, 420 x 294 at row 250 on either layout""")
+sub("""@media (max-width: 820px) { .chooser, .painter { display: none; } }""", """@media (max-width: 820px) { .chooser, .painter { display: none; } }
+/* phones: the whole page scrolls, at the full width, on the phone layout's pictures */
+@media (max-width: 820px) {
+  main { height: auto; min-height: 100svh; display: block; overflow: hidden; overflow: clip; }
+  .relief { aspect-ratio: 1166 / @PHONE_H@; width: 100%; cursor: default; background-image: url("base_plain_p.jpg"); }
+}""")
+
 # ---------- shared GLSL ----------
 # ink simulation (one step); R = beans, G = panels.  cardfx: r = carving (figure or frame), g = height, b = figure
 INK_FRAG = r'''
@@ -156,7 +191,7 @@ GOLD_SIM = r"""
     uniform float uProg[4];
     uniform float uGP[4];        // each panel's gold, spreading over a few seconds from when its figure starts to rise
     uniform vec2 uTexel;
-    uniform float uTime, uAspect, uPaintH, uH;
+    uniform float uTime, uAspect, uPaintH, uH, uAth;
     ${noise}
     float partAt(vec2 uv) {
       float row = (1.0 - uv.y) * uH;
@@ -198,7 +233,7 @@ GOLD_SIM = r"""
       sg = mix(sg, (sg + cL.g * mL + cR.g * mR + cU.g * mU + cD.g * mD) / nn, 0.06 * m);
       // which station, and is it filling or emptying
       float row = (1.0 - vUv.y) * uH;
-      vec2 lv = row < 1276.0 ? uLvl[1] : row < 1796.0 ? uLvl[2] : row < 2476.0 ? uLvl[3] : uLvl[4];
+      vec2 lv = row < 1276.0 ? uLvl[1] : row < 1796.0 ? uLvl[2] : row < uAth ? uLvl[3] : uLvl[4];
       vec3 gd = texture2D(uGold, vUv).rgb;
       float melt = 0.0;
       float gpx = 1.0;                                                 // on a panel: its own spread, over a few seconds
@@ -324,7 +359,7 @@ sub('''    uniform sampler2D uBase, uNormal, uMask, uTrail;''', '''    uniform s
     uniform vec4 uGC1, uGC2;     // the gold's look, adjustable (spread from where it lands, height first, ragged edge, wash; edge light)
     uniform float uGPm[4];       // each panel's own spread, over a few seconds from when it reaches the middle of the screen
     uniform sampler2D uPaint;    // where 落合 has painted gold, below the main frame (alpha)
-    uniform float uPaintH, uPaintMode, uPointerOn;
+    uniform float uPaintH, uPaintMode, uPointerOn, uAth;
     uniform sampler2D uGoldSim;  // the gold's motion: r liquid, g set, b haze, a heat
     uniform float uSimOn;
     uniform vec2 uSimTexel;
@@ -345,6 +380,7 @@ PANEL = r'''      vec3 base = texture2D(uBase, vUv).rgb;
           // the plaster's surface sinks and the carving comes up through it, highest parts first, a faint rim at the plaster
           // line, a slow light turning over it; starting where the pointer woke it and spreading over the whole object
           vec3 blank = texture2D(uBlank, vUv).rgb;
+          if (row0 >= 1276.0) base = texture2D(uPlain, vUv).rgb;         // the Apollo panel's frame is not part of the opening
           vec3 om = texture2D(uObjMap, vUv).rgb;
           float bgw = clamp(1.0 - om.r - om.g - om.b, 0.0, 1.0);
           vec2 arI = vec2(uAspect, 1.0);
@@ -377,7 +413,7 @@ PANEL = r'''      vec3 base = texture2D(uBase, vUv).rgb;
         if (uMode > 2.5) { base = texture2D(uPlain, vUv).rgb; continue; }   // D: the cards are drawn on top
         if (p >= 1.0) continue;
         vec3 plain = texture2D(uPlain, vUv).rgb;
-        if (p <= 0.0) { base = plain; continue; }
+        if (p <= 0.0) { if (uIntroOn < 0.5 || pxy.y >= 1320.0) base = plain; continue; }   // (the opening draws its own rows)
         vec3 S = base / max(plain, vec3(0.04));                          // the carving's light and shade, as a ratio to paper
         vec4 fx = texture2D(uFx, vUv);
         float carve = fx.r, figure = fx.b;
@@ -446,8 +482,8 @@ sub('''      float reveal = max(trail, rip) * maskV;''', '''      float reveal =
       vec2 wetTilt = vec2(0.0);
       if (uGoldOn > 0.0) {
         float row = (1.0 - vUv.y) * uWH.y;
-        vec2 lv = row < 1276.0 ? uGLv[1] : row < 1796.0 ? uGLv[2] : row < 2476.0 ? uGLv[3] : uGLv[4];
-        vec2 ext = row < 1276.0 ? uExt[1] : row < 1796.0 ? uExt[2] : row < 2476.0 ? uExt[3] : uExt[4];   // top and bottom row of its gold
+        vec2 lv = row < 1276.0 ? uGLv[1] : row < 1796.0 ? uGLv[2] : row < uAth ? uGLv[3] : uGLv[4];
+        vec2 ext = row < 1276.0 ? uExt[1] : row < 1796.0 ? uExt[2] : row < uAth ? uExt[3] : uExt[4];   // top and bottom row of its gold
         lowerG = step(1276.0, row);
         float part = bean;
         if (lowerG > 0.5) part = texture2D(uPaint, vec2(vUv.x, 1.0 - (row - 1276.0) / uPaintH)).a;
@@ -529,7 +565,8 @@ for n in ORDER:
     srcs.append([(fx_ + fw * 0.5) / W, 1 - (fy_ + fh * 0.42) / H])
 sub('''  const tBase = tex('base' + SFX + '.jpg'), tNormal = tex('normal' + SFX + '.jpg'), tMask = tex('mask' + SFX + '.jpg');''',
     '''  const tBase = tex('base' + SFX + '.jpg'), tNormal = tex('normal' + SFX + '.jpg'), tMask = tex('mask' + SFX + '.jpg');
-  const tPlain = MOBILE ? tBase : tex('base_plain.jpg'), tFrames = MOBILE ? tBase : tex('base_frames.jpg'), tFx = MOBILE ? tBase : tex('cardfx.jpg'), tGold = MOBILE ? tBase : tex('gold.png'), tBlank = MOBILE ? tBase : tex('base_blank.jpg'), tHeight = MOBILE ? tBase : tex('height.jpg'), tObj = MOBILE ? tBase : tex('opening_objects.png');
+  const PF = window.DM_PF;
+  const tPlain = MOBILE ? tBase : tex(PF('base_plain.jpg')), tFrames = MOBILE ? tBase : tex(PF('base_frames.jpg')), tFx = MOBILE ? tBase : tex(PF('cardfx.jpg')), tGold = MOBILE ? tBase : tex(PF('gold.png')), tBlank = MOBILE ? tBase : tex(PF('base_blank.jpg')), tHeight = MOBILE ? tBase : tex(PF('height.jpg')), tObj = MOBILE ? tBase : tex(PF('opening_objects.png'));
   // the gold painting below the main frame: a canvas the page paints into, shown through a texture
   const PAINT_Y0 = 1276, PAINT_W = @W@, PAINT_H = @H@ - 1276;
   const paintCv = document.createElement('canvas'); paintCv.width = PAINT_W; paintCv.height = PAINT_H;
@@ -568,7 +605,7 @@ sub('''  const trailScene = new THREE.Scene(); trailScene.add(new THREE.Mesh(qua
     uniforms: {
       uPrev: { value: simB ? simB.texture : null }, uMask: { value: tMask }, uPaint: { value: tPaint }, uGold: { value: tGold },
       uLvl: { value: [] }, uRect: { value: [] }, uProg: { value: [0, 0, 0, 0] }, uGP: { value: [0, 0, 0, 0] },
-      uTexel: { value: new THREE.Vector2(1 / SW, 1 / SH) }, uTime: { value: 0 }, uAspect: { value: ASPECT }, uPaintH: { value: @H@ - 1276 }, uH: { value: @H@ },
+      uTexel: { value: new THREE.Vector2(1 / SW, 1 / SH) }, uTime: { value: 0 }, uAspect: { value: ASPECT }, uPaintH: { value: @H@ - 1276 }, uH: { value: @H@ }, uAth: { value: window.DM_L.ath },
     },
   });
   const simScene = new THREE.Scene(); simScene.add(new THREE.Mesh(quad, simMat));
@@ -589,7 +626,7 @@ sub('''  const trailScene = new THREE.Scene(); trailScene.add(new THREE.Mesh(qua
 sub('''      uBeanDeep: { value: new THREE.Color() }, uBeanMid: { value: new THREE.Color() }, uBeanHigh: { value: new THREE.Color() }, uBeanMetal: { value: 0.85 }, uBeanGold: { value: 0.62 },
     },''', f'''      uBeanDeep: {{ value: new THREE.Color() }}, uBeanMid: {{ value: new THREE.Color() }}, uBeanHigh: {{ value: new THREE.Color() }}, uBeanMetal: {{ value: 0.85 }}, uBeanGold: {{ value: 0.62 }},
       uPlain: {{ value: tPlain }}, uFrames: {{ value: tFrames }}, uFx: {{ value: tFx }}, uInk: {{ value: inkB.texture }},
-      uRect: {{ value: {json.dumps(rects_uv)}.map(r => new THREE.Vector4(...r)) }},
+      uRect: {{ value: window.DM_L.rects.map(r => new THREE.Vector4(...r)) }}, uAth: {{ value: window.DM_L.ath }},
       uProg: {{ value: MOBILE ? [1, 1, 1, 1] : [0, 0, 0, 0] }},
       uCard: {{ value: [0, 1, 2, 3].map(() => new THREE.Vector4(180, 0, 0, 0)) }},
       uCardPx: {{ value: {json.dumps([P[n]['px'] for n in ORDER])}.map(r => new THREE.Vector4(...r)) }},
@@ -597,13 +634,13 @@ sub('''      uBeanDeep: { value: new THREE.Color() }, uBeanMid: { value: new THR
       uLvl: {{ value: [0, 1, 2, 3, 4].map(() => new THREE.Vector2(0, 0)) }},
       uGLv: {{ value: [0, 1, 2, 3, 4].map(() => new THREE.Vector2(0, 0)) }}, uGPm: {{ value: [0, 0, 0, 0] }},
       uGC1: {{ value: new THREE.Vector4(0.5, 0.8, 0.36, 0.28) }}, uGC2: {{ value: new THREE.Vector4(2.2, 0, 0, 0) }},
-      uExt: {{ value: [[0, 1], [699, 1185], [1276, 1796], [1796, 2476], [2476, {H}]].map(e => new THREE.Vector2(...e)) }},
-      uPaint: {{ value: tPaint }}, uPaintH: {{ value: {H} - 1276 }}, uPaintMode: {{ value: 0 }}, uPointerOn: {{ value: 0 }},
+      uExt: {{ value: [[0, 1], [699, 1185], [1276, 1796], [1796, window.DM_L.ath], [window.DM_L.ath, window.DM_RH]].map(e => new THREE.Vector2(...e)) }},
+      uPaint: {{ value: tPaint }}, uPaintH: {{ value: window.DM_RH - 1276 }}, uPaintMode: {{ value: 0 }}, uPointerOn: {{ value: 0 }},
       uBlank: {{ value: tBlank }}, uRub: {{ value: rubB.texture }}, uHeight: {{ value: tHeight }}, uIntroOn: {{ value: 0 }}, uIntroAll: {{ value: 0 }},
       uObjMap: {{ value: tObj }}, uObj: {{ value: [0, 1, 2, 3].map(() => new THREE.Vector3(0, 0, -1)) }},
-      uGoldSim: {{ value: null }}, uSimOn: {{ value: 0 }}, uSimTexel: {{ value: new THREE.Vector2(1 / Math.round({W} / 2), 1 / Math.round({H} / 2)) }},
-      uInkLight: {{ value: new THREE.Vector2({560 / W:.4f}, {1 - 520 / H:.4f}) }},
-      uTexB: {{ value: new THREE.Vector2(1 / {W}, 1 / {H}) }}, uWH: {{ value: new THREE.Vector2({W}, {H}) }},
+      uGoldSim: {{ value: null }}, uSimOn: {{ value: 0 }}, uSimTexel: {{ value: new THREE.Vector2(1 / Math.round({W} / 2), 1 / Math.round(window.DM_RH / 2)) }},
+      uInkLight: {{ value: new THREE.Vector2({560 / W:.4f}, 1 - 520 / window.DM_RH) }},
+      uTexB: {{ value: new THREE.Vector2(1 / {W}, 1 / window.DM_RH) }}, uWH: {{ value: new THREE.Vector2({W}, window.DM_RH) }},
     }},''')
 
 SEQ = r'''
@@ -688,7 +725,9 @@ SEQ = r'''
     for (let i = 0; i < 4; i++) {
       if (SEQ.start[i] >= 0) continue;
       const top = r.top + r.height * (1 - U.uRect.value[i].w);
-      if (top < innerHeight * 0.72 && (SEQ.t0 < 0 || t - SEQ.t0 > 2.5)) SEQ.start[i] = t;
+      const atEnd = scrollY >= document.documentElement.scrollHeight - innerHeight - 40;
+      const opened = !window.DM_PHONE || INTRO.stage === 'done' || (INTRO.stage !== 'waiting' && scrollY > 40);   // phones: they are on the first screen
+      if (opened && (top < innerHeight * 0.72 || (window.DM_PHONE && atEnd)) && (SEQ.t0 < 0 || t - SEQ.t0 > 2.5)) SEQ.start[i] = t;
     }
     for (let i = 0; i < 4; i++) {
       const s = SEQ.start[i];
@@ -737,7 +776,7 @@ SEQ = r'''
       for (let i = 0; i < RUB_W * RUB_H; i++) if (d[i * 4] > 140) idx.push(i);
       important = idx;
     };
-    im.src = 'mask.jpg';
+    im.src = window.DM_PF('mask.jpg');
   }
   function lockScroll(on) { document.documentElement.style.overflow = on ? 'hidden' : ''; if (on) window.scrollTo(0, 0); }
   function clearRub() {
@@ -765,7 +804,7 @@ SEQ = r'''
       const g = c.getContext('2d'); g.drawImage(im, 0, 0, c.width, c.height);
       objMap = g.getImageData(0, 0, RUB_W, RUB_H).data;
     };
-    im.src = 'opening_objects.png';
+    im.src = window.DM_PF('opening_objects.png');
   }
   const objAt = (gx, gy) => {
     if (!objMap || gx < 0 || gy < 0 || gx >= RUB_W || gy >= RUB_H) return -1;
@@ -831,6 +870,12 @@ SEQ = r'''
     U.uPointerOn.value = pointerAmt;
     const r = host.getBoundingClientRect();
     const rs = -r.top * @H@ / r.height;
+    if (window.DM_PHONE) {                                               // a phone shows the top and Apollo at once: hand on as the reader scrolls
+      const sr = innerHeight * @H@ / r.height, maxS = Math.max(@H@ - sr, 60), M = window.DM_L.mids;
+      ANCH[1] = 60; for (let k = 2; k < 5; k++) ANCH[k] = Math.max(ANCH[k - 1] + 260, M[k] - GCFG.startAt * sr);
+      for (let k = 4; k >= 1; k--) ANCH[k] = Math.min(ANCH[k], k === 4 ? maxS - 4 : ANCH[k + 1] - 4);
+      for (let k = 1; k < 5; k++) ANCH[k] = Math.max(ANCH[k], ANCH[k - 1] + 1);
+    }
     let target = 0;
     for (let k = 0; k < ANCH.length - 1; k++) if (rs >= ANCH[k]) target = k + clamp01((rs - ANCH[k]) / (ANCH[k + 1] - ANCH[k]));
     // the gold stays where it is until the next panel reaches the middle of the screen; then it hands over
@@ -899,7 +944,7 @@ SEQ = r'''
   }
 
   // ---------- painting the gold (落合 paints and erases where the figures below are gilded) ----------
-  const STRIPS = [[0, 520], [520, 1200], [1200, PAINT_H]];             // the paint canvas rows of stations 2, 3, 4
+  const STRIPS = [[0, 520], [520, window.DM_L.ath - 1276], [window.DM_L.ath - 1276, PAINT_H]];             // the paint canvas rows of stations 2, 3, 4
   let onPaint = null;                                                   // the zoomed view listens here
   function paintChanged(full) {
     tPaint.needsUpdate = true; dirty = true;
@@ -928,16 +973,16 @@ SEQ = r'''
         pctx.clearRect(0, 0, PAINT_W, PAINT_H); pctx.putImageData(d, 0, 0); paintChanged(true); res();
       };
       im.onerror = () => res();
-      im.src = 'gold.png';
+      im.src = window.DM_PF('gold.png');
     });
   }
   window.DM_SEQ = { begin, reset, setMode, get mode() { return SEQ.mode; }, get t() { return SEQ.t0 < 0 ? -1 : clockT - SEQ.t0; } };
 '''
 SEQ = (SEQ.replace('@NAMES@', json.dumps(ORDER)).replace('@CARD_VERT@', CARD_VERT).replace('@CARD_FRAG@', CARD_FRAG)
-       .replace('@W@', str(W)).replace('@H@', str(H)).replace('@APOLLO_TOP@', f"{P['apollo']['px'][1] / H:.6f}")
-       .replace('@SRCS@', json.dumps([[round(a, 5), round(b, 5)] for a, b in srcs]))
-       .replace('@INKO@', f'{578 / W:.4f}, {1 - 760 / H:.4f}')
-       .replace('@GOLD@', (S / 'cards/gold.json').read_text()))
+       .replace('@W@', str(W)).replace('@H@', '(window.DM_RH)').replace('@APOLLO_TOP@', 'window.DM_L.apolloTop')
+       .replace('@SRCS@', 'window.DM_L.srcs')
+       .replace('@INKO@', f'{578 / W:.4f}, 1 - 760 / window.DM_RH')
+       .replace('@GOLD@', 'window.DM_L.gold'))
 sub('''  // ---------- loop ----------''', SEQ + '''
   // ---------- loop ----------''')
 sub('''    prev.copy(cur);
@@ -1128,6 +1173,7 @@ sub('''  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams };''', '''  w
     });
     (async () => {
       await paintFromGoldPng();
+      if (window.DM_PHONE) return;                                     // 落合's saved painting is in the desktop's rows
       const db = await use('db');
       if (!db) return;
       try {
@@ -1187,7 +1233,8 @@ sub('''      introRunning = p < 1;
     }''', '''      introRunning = p < 1;
     }
     if (!MOBILE) { mainMat.uniforms.uIntro.value = 2; introRunning = false; }   // on desktop the opening is the crest's''')
-src = src.replace('@W@', str(W)).replace('@H@', str(H))
+src = (src.replace('@W@', str(W)).replace('@H@', '(window.DM_RH)').replace('@PHONE_H@', str(LAYOUTS['phone']['RH']))
+       .replace('@L_PHONE@', json.dumps(LAYOUTS['phone'], separators=(',', ':'))).replace('@L_DESK@', json.dumps(LAYOUTS['desk'], separators=(',', ':'))))
 (S / 'choose.html').write_text(src)
 head = '<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body>'
 (S / 'choose_preview.html').write_text(head + src + '</body></html>')

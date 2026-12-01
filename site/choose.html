@@ -110,6 +110,11 @@ body.painting .relief { cursor: none !important; }
 .zoomer.pan canvas { cursor: grab; }
 .painter .zrow[hidden] { display: none; }
 @media (max-width: 820px) { .chooser, .painter { display: none; } }
+/* phones: the whole page scrolls, at the full width, on the phone layout's pictures */
+@media (max-width: 820px) {
+  main { height: auto; min-height: 100svh; display: block; overflow: hidden; overflow: clip; }
+  .relief { aspect-ratio: 1166 / 4255; width: 100%; cursor: default; background-image: url("base_plain_p.jpg"); }
+}
 </style>
 
 <main>
@@ -145,12 +150,15 @@ body.painting .relief { cursor: none !important; }
   // one switch for both scripts: phones get the tall composition and tap ripples
   (() => {
     const mq = matchMedia('(max-width: 820px)');
-    window.DM_MOBILE = mq.matches;
+    window.DM_PHONE = mq.matches; window.DM_MOBILE = false;      // 落合 2026-12-01: phones run everything too, on their own layout
+    window.DM_L = window.DM_PHONE ? {"RH":4255,"ath":3681,"rects":[[0.046312,0.577908,0.953688,0.700118],[0.046312,0.360047,0.953688,0.577908],[0.046312,0.1349,0.953688,0.360047],[0.046312,0.034313,0.953688,0.1349]],"srcs":[[0.5,0.6465],[0.49957,0.48411],[0.5,0.26319],[0.5,0.09036]],"apolloTop":0.299882,"mids":[0,700,1536.0,2259.5,3895.0],"gold":{"stations":[{"name":"crest","anchor":0},{"name":"pile","anchor":400,"rows":[0,1276],"entry":[[583,712]],"exit":[[583,800]]},{"name":"apollo","anchor":900,"rows":[1276,1796],"entry":[[643,1341]],"exit":[[612,1452],[872,1468]]},{"name":"middle","anchor":1600,"rows":[1796,3681],"entry":[[778,1945],[504,2935]],"exit":[[712,2160],[514,3058]]},{"name":"athena","anchor":2050,"rows":[3681,4255],"entry":[[469,3886]],"exit":[[469,3886]]}],"streams":[]}} : {"RH":3050,"ath":2476,"rects":[[0.046312,0.411148,0.953688,0.581639],[0.046312,0.188197,0.5,0.411148],[0.5,0.188197,0.953688,0.411148],[0.046312,0.047869,0.953688,0.188197]],"srcs":[[0.5,0.50683],[0.27316,0.31031],[0.72642,0.31431],[0.5,0.12606]],"apolloTop":0.418361,"mids":[0,700,1536.0,2136.0,2690.0],"gold":{"stations":[{"name":"crest","anchor":0},{"name":"pile","anchor":400,"rows":[0,1276],"entry":[[583,712]],"exit":[[583,800]]},{"name":"apollo","anchor":900,"rows":[1276,1796],"entry":[[643,1341]],"exit":[[612,1452],[872,1468]]},{"name":"middle","anchor":1600,"rows":[1796,2476],"entry":[[449,1937],[794,1958]],"exit":[[405,2080],[801,2040]]},{"name":"athena","anchor":2050,"rows":[2476,3050],"entry":[[469,2681]],"exit":[[469,2681]]}],"streams":[[[[583,366],[583,470],[583,600],[583,712]]],[[[583,800],[583,1000],[586,1185],[603,1262],[630,1310],[643,1341]]],[[[612,1452],[566,1600],[505,1760],[462,1880],[449,1937]],[[872,1468],[862,1620],[832,1780],[806,1900],[794,1958]]],[[[405,2080],[418,2300],[448,2500],[469,2681]],[[801,2040],[762,2250],[624,2480],[505,2640],[469,2681]]]]}};
+    window.DM_RH = window.DM_L.RH;
+    window.DM_PF = n => window.DM_PHONE ? n.replace(/\.(jpg|png)$/, '_p.$1') : n;
     // reload only when the screen really crosses between phone and desktop layouts, and only once it settles
     let t = 0;
     mq.addEventListener('change', () => {
       clearTimeout(t);
-      t = setTimeout(() => { if (mq.matches !== window.DM_MOBILE) location.reload(); }, 400);
+      t = setTimeout(() => { if (mq.matches !== window.DM_PHONE) location.reload(); }, 400);
     });
   })();
 </script>
@@ -162,7 +170,7 @@ body.painting .relief { cursor: none !important; }
   const canvas = document.getElementById('gl');
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const MOBILE = !!window.DM_MOBILE;
-  const ASPECT = MOBILE ? 1086 / 2353 : 1166 / 3050;
+  const ASPECT = 1166 / window.DM_RH;
 
   const DEFAULTS = {
     brush: 0.13, soft: 0.18, decay: 0.55, metallic: 0.53,
@@ -241,7 +249,7 @@ body.painting .relief { cursor: none !important; }
     uniform vec4 uGC1, uGC2;     // the gold's look, adjustable (spread from where it lands, height first, ragged edge, wash; edge light)
     uniform float uGPm[4];       // each panel's own spread, over a few seconds from when it reaches the middle of the screen
     uniform sampler2D uPaint;    // where 落合 has painted gold, below the main frame (alpha)
-    uniform float uPaintH, uPaintMode, uPointerOn;
+    uniform float uPaintH, uPaintMode, uPointerOn, uAth;
     uniform sampler2D uGoldSim;  // the gold's motion: r liquid, g set, b haze, a heat
     uniform float uSimOn;
     uniform vec2 uSimTexel;
@@ -269,6 +277,7 @@ body.painting .relief { cursor: none !important; }
           // the plaster's surface sinks and the carving comes up through it, highest parts first, a faint rim at the plaster
           // line, a slow light turning over it; starting where the pointer woke it and spreading over the whole object
           vec3 blank = texture2D(uBlank, vUv).rgb;
+          if (row0 >= 1276.0) base = texture2D(uPlain, vUv).rgb;         // the Apollo panel's frame is not part of the opening
           vec3 om = texture2D(uObjMap, vUv).rgb;
           float bgw = clamp(1.0 - om.r - om.g - om.b, 0.0, 1.0);
           vec2 arI = vec2(uAspect, 1.0);
@@ -301,7 +310,7 @@ body.painting .relief { cursor: none !important; }
         if (uMode > 2.5) { base = texture2D(uPlain, vUv).rgb; continue; }   // D: the cards are drawn on top
         if (p >= 1.0) continue;
         vec3 plain = texture2D(uPlain, vUv).rgb;
-        if (p <= 0.0) { base = plain; continue; }
+        if (p <= 0.0) { if (uIntroOn < 0.5 || pxy.y >= 1320.0) base = plain; continue; }   // (the opening draws its own rows)
         vec3 S = base / max(plain, vec3(0.04));                          // the carving's light and shade, as a ratio to paper
         vec4 fx = texture2D(uFx, vUv);
         float carve = fx.r, figure = fx.b;
@@ -385,8 +394,8 @@ body.painting .relief { cursor: none !important; }
       vec2 wetTilt = vec2(0.0);
       if (uGoldOn > 0.0) {
         float row = (1.0 - vUv.y) * uWH.y;
-        vec2 lv = row < 1276.0 ? uGLv[1] : row < 1796.0 ? uGLv[2] : row < 2476.0 ? uGLv[3] : uGLv[4];
-        vec2 ext = row < 1276.0 ? uExt[1] : row < 1796.0 ? uExt[2] : row < 2476.0 ? uExt[3] : uExt[4];   // top and bottom row of its gold
+        vec2 lv = row < 1276.0 ? uGLv[1] : row < 1796.0 ? uGLv[2] : row < uAth ? uGLv[3] : uGLv[4];
+        vec2 ext = row < 1276.0 ? uExt[1] : row < 1796.0 ? uExt[2] : row < uAth ? uExt[3] : uExt[4];   // top and bottom row of its gold
         lowerG = step(1276.0, row);
         float part = bean;
         if (lowerG > 0.5) part = texture2D(uPaint, vec2(vUv.x, 1.0 - (row - 1276.0) / uPaintH)).a;
@@ -532,11 +541,12 @@ body.painting .relief { cursor: none !important; }
   const loader = new THREE.TextureLoader();
   const tex = (url, srgb) => { const t = loader.load(url, () => { loaded++; }); t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; if (srgb) t.encoding = THREE.LinearEncoding; return t; };
   let loaded = 0;
-  const SFX = MOBILE ? '_m' : '';
+  const SFX = window.DM_PHONE ? '_p' : '';
   const tBase = tex('base' + SFX + '.jpg'), tNormal = tex('normal' + SFX + '.jpg'), tMask = tex('mask' + SFX + '.jpg');
-  const tPlain = MOBILE ? tBase : tex('base_plain.jpg'), tFrames = MOBILE ? tBase : tex('base_frames.jpg'), tFx = MOBILE ? tBase : tex('cardfx.jpg'), tGold = MOBILE ? tBase : tex('gold.png'), tBlank = MOBILE ? tBase : tex('base_blank.jpg'), tHeight = MOBILE ? tBase : tex('height.jpg'), tObj = MOBILE ? tBase : tex('opening_objects.png');
+  const PF = window.DM_PF;
+  const tPlain = MOBILE ? tBase : tex(PF('base_plain.jpg')), tFrames = MOBILE ? tBase : tex(PF('base_frames.jpg')), tFx = MOBILE ? tBase : tex(PF('cardfx.jpg')), tGold = MOBILE ? tBase : tex(PF('gold.png')), tBlank = MOBILE ? tBase : tex(PF('base_blank.jpg')), tHeight = MOBILE ? tBase : tex(PF('height.jpg')), tObj = MOBILE ? tBase : tex(PF('opening_objects.png'));
   // the gold painting below the main frame: a canvas the page paints into, shown through a texture
-  const PAINT_Y0 = 1276, PAINT_W = 1166, PAINT_H = 3050 - 1276;
+  const PAINT_Y0 = 1276, PAINT_W = 1166, PAINT_H = (window.DM_RH) - 1276;
   const paintCv = document.createElement('canvas'); paintCv.width = PAINT_W; paintCv.height = PAINT_H;
   const pctx = paintCv.getContext('2d', { willReadFrequently: true });
   const tPaint = new THREE.CanvasTexture(paintCv); tPaint.minFilter = THREE.LinearFilter; tPaint.generateMipmaps = false;
@@ -557,7 +567,7 @@ body.painting .relief { cursor: none !important; }
   const inkOpts = { ...rtOpts, type: halfOK ? THREE.HalfFloatType : THREE.UnsignedByteType };
   let inkA = new THREE.WebGLRenderTarget(IW, IH, inkOpts), inkB = new THREE.WebGLRenderTarget(IW, IH, inkOpts);
   // the molten gold needs fine values (thin films, slow cooling): half-float only; without it the old gold stays
-  const SW = Math.round(1166 / 2), SH = Math.round(3050 / 2);
+  const SW = Math.round(1166 / 2), SH = Math.round((window.DM_RH) / 2);
   const simOpts = { ...rtOpts, type: THREE.HalfFloatType, format: THREE.RGBAFormat };
   let simA = halfOK && !MOBILE ? new THREE.WebGLRenderTarget(SW, SH, simOpts) : null, simB = simA ? new THREE.WebGLRenderTarget(SW, SH, simOpts) : null;
   const rubOpts = { ...rtOpts, type: halfOK ? THREE.HalfFloatType : THREE.UnsignedByteType };
@@ -583,7 +593,7 @@ body.painting .relief { cursor: none !important; }
       uPlaster: { value: new THREE.Color('#e3e0d8') }, uBronze: { value: new THREE.Color() }, uDeepC: { value: new THREE.Color() }, uHighC: { value: new THREE.Color() },
       uBeanDeep: { value: new THREE.Color() }, uBeanMid: { value: new THREE.Color() }, uBeanHigh: { value: new THREE.Color() }, uBeanMetal: { value: 0.85 }, uBeanGold: { value: 0.62 },
       uPlain: { value: tPlain }, uFrames: { value: tFrames }, uFx: { value: tFx }, uInk: { value: inkB.texture },
-      uRect: { value: [[0.04631217838765009, 0.4111475409836065, 0.9536878216123499, 0.5816393442622951], [0.04631217838765009, 0.18819672131147536, 0.5, 0.4111475409836065], [0.5, 0.18819672131147536, 0.9536878216123499, 0.4111475409836065], [0.04631217838765009, 0.0478688524590164, 0.9536878216123499, 0.18819672131147536]].map(r => new THREE.Vector4(...r)) },
+      uRect: { value: window.DM_L.rects.map(r => new THREE.Vector4(...r)) }, uAth: { value: window.DM_L.ath },
       uProg: { value: MOBILE ? [1, 1, 1, 1] : [0, 0, 0, 0] },
       uCard: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(180, 0, 0, 0)) },
       uCardPx: { value: [[54, 1276, 1058, 520], [54, 1796, 529, 680], [583, 1796, 529, 680], [54, 2476, 1058, 428]].map(r => new THREE.Vector4(...r)) },
@@ -591,13 +601,13 @@ body.painting .relief { cursor: none !important; }
       uLvl: { value: [0, 1, 2, 3, 4].map(() => new THREE.Vector2(0, 0)) },
       uGLv: { value: [0, 1, 2, 3, 4].map(() => new THREE.Vector2(0, 0)) }, uGPm: { value: [0, 0, 0, 0] },
       uGC1: { value: new THREE.Vector4(0.5, 0.8, 0.36, 0.28) }, uGC2: { value: new THREE.Vector4(2.2, 0, 0, 0) },
-      uExt: { value: [[0, 1], [699, 1185], [1276, 1796], [1796, 2476], [2476, 3050]].map(e => new THREE.Vector2(...e)) },
-      uPaint: { value: tPaint }, uPaintH: { value: 3050 - 1276 }, uPaintMode: { value: 0 }, uPointerOn: { value: 0 },
+      uExt: { value: [[0, 1], [699, 1185], [1276, 1796], [1796, window.DM_L.ath], [window.DM_L.ath, window.DM_RH]].map(e => new THREE.Vector2(...e)) },
+      uPaint: { value: tPaint }, uPaintH: { value: window.DM_RH - 1276 }, uPaintMode: { value: 0 }, uPointerOn: { value: 0 },
       uBlank: { value: tBlank }, uRub: { value: rubB.texture }, uHeight: { value: tHeight }, uIntroOn: { value: 0 }, uIntroAll: { value: 0 },
       uObjMap: { value: tObj }, uObj: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0, 0, -1)) },
-      uGoldSim: { value: null }, uSimOn: { value: 0 }, uSimTexel: { value: new THREE.Vector2(1 / Math.round(1166 / 2), 1 / Math.round(3050 / 2)) },
-      uInkLight: { value: new THREE.Vector2(0.4803, 0.8295) },
-      uTexB: { value: new THREE.Vector2(1 / 1166, 1 / 3050) }, uWH: { value: new THREE.Vector2(1166, 3050) },
+      uGoldSim: { value: null }, uSimOn: { value: 0 }, uSimTexel: { value: new THREE.Vector2(1 / Math.round(1166 / 2), 1 / Math.round(window.DM_RH / 2)) },
+      uInkLight: { value: new THREE.Vector2(0.4803, 1 - 520 / window.DM_RH) },
+      uTexB: { value: new THREE.Vector2(1 / 1166, 1 / window.DM_RH) }, uWH: { value: new THREE.Vector2(1166, window.DM_RH) },
     },
   });
   const trailScene = new THREE.Scene(); trailScene.add(new THREE.Mesh(quad, trailMat));
@@ -664,7 +674,7 @@ body.painting .relief { cursor: none !important; }
     uniform float uProg[4];
     uniform float uGP[4];        // each panel's gold, spreading over a few seconds from when its figure starts to rise
     uniform vec2 uTexel;
-    uniform float uTime, uAspect, uPaintH, uH;
+    uniform float uTime, uAspect, uPaintH, uH, uAth;
     ${noise}
     float partAt(vec2 uv) {
       float row = (1.0 - uv.y) * uH;
@@ -706,7 +716,7 @@ body.painting .relief { cursor: none !important; }
       sg = mix(sg, (sg + cL.g * mL + cR.g * mR + cU.g * mU + cD.g * mD) / nn, 0.06 * m);
       // which station, and is it filling or emptying
       float row = (1.0 - vUv.y) * uH;
-      vec2 lv = row < 1276.0 ? uLvl[1] : row < 1796.0 ? uLvl[2] : row < 2476.0 ? uLvl[3] : uLvl[4];
+      vec2 lv = row < 1276.0 ? uLvl[1] : row < 1796.0 ? uLvl[2] : row < uAth ? uLvl[3] : uLvl[4];
       vec3 gd = texture2D(uGold, vUv).rgb;
       float melt = 0.0;
       float gpx = 1.0;                                                 // on a panel: its own spread, over a few seconds
@@ -745,7 +755,7 @@ body.painting .relief { cursor: none !important; }
     uniforms: {
       uPrev: { value: simB ? simB.texture : null }, uMask: { value: tMask }, uPaint: { value: tPaint }, uGold: { value: tGold },
       uLvl: { value: [] }, uRect: { value: [] }, uProg: { value: [0, 0, 0, 0] }, uGP: { value: [0, 0, 0, 0] },
-      uTexel: { value: new THREE.Vector2(1 / SW, 1 / SH) }, uTime: { value: 0 }, uAspect: { value: ASPECT }, uPaintH: { value: 3050 - 1276 }, uH: { value: 3050 },
+      uTexel: { value: new THREE.Vector2(1 / SW, 1 / SH) }, uTime: { value: 0 }, uAspect: { value: ASPECT }, uPaintH: { value: (window.DM_RH) - 1276 }, uH: { value: (window.DM_RH) }, uAth: { value: window.DM_L.ath },
     },
   });
   const simScene = new THREE.Scene(); simScene.add(new THREE.Mesh(quad, simMat));
@@ -876,7 +886,7 @@ body.painting .relief { cursor: none !important; }
       side: THREE.DoubleSide, depthTest: false, depthWrite: false,
       uniforms: {
         uFront: { value: t('front') }, uBack: { value: t('back') },
-        uRectPx: { value: mainMat.uniforms.uCardPx.value[i] }, uWH: { value: new THREE.Vector2(1166, 3050) },
+        uRectPx: { value: mainMat.uniforms.uCardPx.value[i] }, uWH: { value: new THREE.Vector2(1166, (window.DM_RH)) },
         uAng: { value: 180 }, uLift: { value: 0 }, uBend: { value: 0 }, uF: { value: 2600 }, uGloss: { value: 0 },
       },
     });
@@ -889,8 +899,8 @@ body.painting .relief { cursor: none !important; }
   const SEQ = { goldStart: [-1, -1, -1, -1], mode: 1, t0: -1, start: [-1, -1, -1, -1], prog: [0, 0, 0, 0], inkUntil: -1 };
   const GLD = [0, 1, 2, 3, 4].map(() => [0, 0]);                     // the gold as shown per station: level, direction
   const DUR = [2.9, 3.2, 4.4, 2.1];                                  // seconds per panel, per scheme
-  const PANEL_TOP = 0.418361;                                    // the Apollo panel's top, as a share of the relief's height
-  const SRC = [[0.5, 0.50683], [0.27316, 0.31031], [0.72642, 0.31431], [0.5, 0.12606]];                                                // scheme C: where the ink starts in each panel
+  const PANEL_TOP = window.DM_L.apolloTop;                                    // the Apollo panel's top, as a share of the relief's height
+  const SRC = window.DM_L.srcs;                                                // scheme C: where the ink starts in each panel
   let scrollAnim = null, inkAcc = 0;
   // the glide: moving at once (a 0.1 s pick-up, no wait), then an even pace, slowing only over the last stretch
   const GLIDE = (() => {
@@ -946,7 +956,9 @@ body.painting .relief { cursor: none !important; }
     for (let i = 0; i < 4; i++) {
       if (SEQ.start[i] >= 0) continue;
       const top = r.top + r.height * (1 - U.uRect.value[i].w);
-      if (top < innerHeight * 0.72 && (SEQ.t0 < 0 || t - SEQ.t0 > 2.5)) SEQ.start[i] = t;
+      const atEnd = scrollY >= document.documentElement.scrollHeight - innerHeight - 40;
+      const opened = !window.DM_PHONE || INTRO.stage === 'done' || (INTRO.stage !== 'waiting' && scrollY > 40);   // phones: they are on the first screen
+      if (opened && (top < innerHeight * 0.72 || (window.DM_PHONE && atEnd)) && (SEQ.t0 < 0 || t - SEQ.t0 > 2.5)) SEQ.start[i] = t;
     }
     for (let i = 0; i < 4; i++) {
       const s = SEQ.start[i];
@@ -989,13 +1001,13 @@ body.painting .relief { cursor: none !important; }
   if (!MOBILE) {
     const im = new Image();
     im.onload = () => {
-      const c = document.createElement('canvas'); c.width = RUB_W; c.height = Math.round(3050 / 4);
+      const c = document.createElement('canvas'); c.width = RUB_W; c.height = Math.round((window.DM_RH) / 4);
       const g = c.getContext('2d'); g.drawImage(im, 0, 0, c.width, c.height);
       const d = g.getImageData(0, 0, RUB_W, RUB_H).data, idx = [];
       for (let i = 0; i < RUB_W * RUB_H; i++) if (d[i * 4] > 140) idx.push(i);
       important = idx;
     };
-    im.src = 'mask.jpg';
+    im.src = window.DM_PF('mask.jpg');
   }
   function lockScroll(on) { document.documentElement.style.overflow = on ? 'hidden' : ''; if (on) window.scrollTo(0, 0); }
   function clearRub() {
@@ -1019,11 +1031,11 @@ body.painting .relief { cursor: none !important; }
   if (!MOBILE) {
     const im = new Image();
     im.onload = () => {
-      const c = document.createElement('canvas'); c.width = RUB_W; c.height = Math.round(3050 / 4);
+      const c = document.createElement('canvas'); c.width = RUB_W; c.height = Math.round((window.DM_RH) / 4);
       const g = c.getContext('2d'); g.drawImage(im, 0, 0, c.width, c.height);
       objMap = g.getImageData(0, 0, RUB_W, RUB_H).data;
     };
-    im.src = 'opening_objects.png';
+    im.src = window.DM_PF('opening_objects.png');
   }
   const objAt = (gx, gy) => {
     if (!objMap || gx < 0 || gy < 0 || gx >= RUB_W || gy >= RUB_H) return -1;
@@ -1037,7 +1049,7 @@ body.painting .relief { cursor: none !important; }
   }
   function nearPointer(cx, cy) {                                         // the pointer near an object wakes it, from there
     const r = host.getBoundingClientRect();
-    const gx = (cx - r.left) / r.width * RUB_W, gy = (cy - r.top) / r.height * 3050 / 4;
+    const gx = (cx - r.left) / r.width * RUB_W, gy = (cy - r.top) / r.height * (window.DM_RH) / 4;
     for (const [dx, dy] of [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12], [9, 9], [-9, 9], [9, -9], [-9, -9]]) {
       const k = objAt(gx + dx, gy + dy);
       if (k >= 0) wake(k, (cx - r.left) / r.width, 1 - (cy - r.top) / r.height);
@@ -1052,9 +1064,9 @@ body.painting .relief { cursor: none !important; }
     // the arch from the crest outwards
     const since = (performance.now() - INTRO.flyAtWall) / 1000;
     if (INTRO.stage === 'flying' || INTRO.stage === 'rubbing') {
-      if (since > 0.9) wake(1, 583 / 1166, 1 - 470 / 3050);              // the chest, from the middle of its lid
-      if (since > 1.15) { wake(0, 330 / 1166, 1 - 560 / 3050); wake(2, 830 / 1166, 1 - 470 / 3050); }   // knight, goddess
-      if (since > 1.45) { wake(3, 0.5, 1 - 250 / 3050); INTRO.stage = 'finishing'; INTRO.allAt = clockT; }
+      if (since > 0.9) wake(1, 583 / 1166, 1 - 470 / (window.DM_RH));              // the chest, from the middle of its lid
+      if (since > 1.15) { wake(0, 330 / 1166, 1 - 560 / (window.DM_RH)); wake(2, 830 / 1166, 1 - 470 / (window.DM_RH)); }   // knight, goddess
+      if (since > 1.45) { wake(3, 0.5, 1 - 250 / (window.DM_RH)); INTRO.stage = 'finishing'; INTRO.allAt = clockT; }
     }
     for (let i = 0; i < 4; i++) U.uObj.value[i].z = objStart[i] < 0 ? -1 : clockT - objStart[i];
     if (INTRO.stage === 'finishing' && clockT - INTRO.allAt > 3.6 && objStart.every(t => t >= 0 && clockT - t > 3.3)) {
@@ -1066,7 +1078,7 @@ body.painting .relief { cursor: none !important; }
   // ---------- the gold that follows the reader ----------
   // where the reader is (top of the screen, in relief rows) -> which station holds the gold (0 crest .. 4 Athena); the gold
   // follows a little behind, like a liquid, and runs back when the reader scrolls up
-  const GOLD = {"stations": [{"name": "crest", "anchor": 0}, {"name": "pile", "anchor": 400, "rows": [0, 1276], "entry": [[583, 712]], "exit": [[583, 800]]}, {"name": "apollo", "anchor": 900, "rows": [1276, 1796], "entry": [[643, 1341]], "exit": [[612, 1452], [872, 1468]]}, {"name": "middle", "anchor": 1600, "rows": [1796, 2476], "entry": [[449, 1937], [794, 1958]], "exit": [[405, 2080], [801, 2040]]}, {"name": "athena", "anchor": 2050, "rows": [2476, 3050], "entry": [[469, 2681]], "exit": [[469, 2681]]}], "streams": [[[[583, 366], [583, 470], [583, 600], [583, 712]]], [[[583, 800], [583, 1000], [586, 1185], [603, 1262], [630, 1310], [643, 1341]]], [[[612, 1452], [566, 1600], [505, 1760], [462, 1880], [449, 1937]], [[872, 1468], [862, 1620], [832, 1780], [806, 1900], [794, 1958]]], [[[405, 2080], [418, 2300], [448, 2500], [469, 2681]], [[801, 2040], [762, 2250], [624, 2480], [505, 2640], [469, 2681]]]]};
+  const GOLD = window.DM_L.gold;
   const ANCH = GOLD.stations.map(s => s.anchor);
   const sstep = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
   let goldS = 0, pointerAmt = 0, simUntil = 0, simAcc = 0;
@@ -1088,7 +1100,13 @@ body.painting .relief { cursor: none !important; }
     pointerAmt += ((hovering ? 1 : 0) - pointerAmt) * (1 - Math.exp(-6 * dt));
     U.uPointerOn.value = pointerAmt;
     const r = host.getBoundingClientRect();
-    const rs = -r.top * 3050 / r.height;
+    const rs = -r.top * (window.DM_RH) / r.height;
+    if (window.DM_PHONE) {                                               // a phone shows the top and Apollo at once: hand on as the reader scrolls
+      const sr = innerHeight * (window.DM_RH) / r.height, maxS = Math.max((window.DM_RH) - sr, 60), M = window.DM_L.mids;
+      ANCH[1] = 60; for (let k = 2; k < 5; k++) ANCH[k] = Math.max(ANCH[k - 1] + 260, M[k] - GCFG.startAt * sr);
+      for (let k = 4; k >= 1; k--) ANCH[k] = Math.min(ANCH[k], k === 4 ? maxS - 4 : ANCH[k + 1] - 4);
+      for (let k = 1; k < 5; k++) ANCH[k] = Math.max(ANCH[k], ANCH[k - 1] + 1);
+    }
     let target = 0;
     for (let k = 0; k < ANCH.length - 1; k++) if (rs >= ANCH[k]) target = k + clamp01((rs - ANCH[k]) / (ANCH[k + 1] - ANCH[k]));
     // the gold stays where it is until the next panel reaches the middle of the screen; then it hands over
@@ -1157,7 +1175,7 @@ body.painting .relief { cursor: none !important; }
   }
 
   // ---------- painting the gold (落合 paints and erases where the figures below are gilded) ----------
-  const STRIPS = [[0, 520], [520, 1200], [1200, PAINT_H]];             // the paint canvas rows of stations 2, 3, 4
+  const STRIPS = [[0, 520], [520, window.DM_L.ath - 1276], [window.DM_L.ath - 1276, PAINT_H]];             // the paint canvas rows of stations 2, 3, 4
   let onPaint = null;                                                   // the zoomed view listens here
   function paintChanged(full) {
     tPaint.needsUpdate = true; dirty = true;
@@ -1186,7 +1204,7 @@ body.painting .relief { cursor: none !important; }
         pctx.clearRect(0, 0, PAINT_W, PAINT_H); pctx.putImageData(d, 0, 0); paintChanged(true); res();
       };
       im.onerror = () => res();
-      im.src = 'gold.png';
+      im.src = window.DM_PF('gold.png');
     });
   }
   window.DM_SEQ = { begin, reset, setMode, get mode() { return SEQ.mode; }, get t() { return SEQ.t0 < 0 ? -1 : clockT - SEQ.t0; } };
@@ -1309,7 +1327,7 @@ body.painting .relief { cursor: none !important; }
       if (e.key === '[') setSizeV(+$('pSize').value - 4); else if (e.key === ']') setSizeV(+$('pSize').value + 4);
     });
     setSizeV(55);
-    const toPaint = (cx, cy) => { const r = host.getBoundingClientRect(); return [(cx - r.left) / r.width * PAINT_W, (cy - r.top) / r.height * 3050 - PAINT_Y0, r]; };
+    const toPaint = (cx, cy) => { const r = host.getBoundingClientRect(); return [(cx - r.left) / r.width * PAINT_W, (cy - r.top) / r.height * (window.DM_RH) - PAINT_Y0, r]; };
     function dab(x, y) {
       // a hard brush: solid to within about a pixel of its rim, so small brushes are as exact as a pen
       const rr = size + 0.5, inner = Math.max(0, (size - 0.5) / rr);
@@ -1436,6 +1454,7 @@ body.painting .relief { cursor: none !important; }
     });
     (async () => {
       await paintFromGoldPng();
+      if (window.DM_PHONE) return;                                     // 落合's saved painting is in the desktop's rows
       const db = await use('db');
       if (!db) return;
       try {
@@ -1604,7 +1623,7 @@ body.painting .relief { cursor: none !important; }
                         lift: 0.7, grow: 0.08, tilt: 1, shBlur: 6.5, shDist: 1, shAlpha: 0 };
   const CP = { ...CP_DEFAULTS };
   // crest box in % of the relief: desktop 420 px wide at y 250 of 1166 x 3050; phone 640 px wide at y 700 of 1086 x 2353
-  const BOX = window.DM_MOBILE ? { cx: 50, cy: 29.749, w: 58.932, h: 19.040 } : { cx: 50, cy: 8.197, w: 36.021, h: 9.639 };
+  const BOX = { cx: 50, cy: 250 / window.DM_RH * 100, w: 36.021, h: 294 / window.DM_RH * 100 };   // the crest, 420 x 294 at row 250 on either layout
   function applyCP() {
     const w = BOX.w * CP.size, h = BOX.h * CP.size;
     wrap.style.width = w + '%'; wrap.style.height = h + '%';
