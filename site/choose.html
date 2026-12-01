@@ -177,6 +177,8 @@ body.painting .relief { cursor: none !important; }
     light: 0.41, spec: 1.0, ambient: 0.1, bump: 1.73,
     // colours of the metal under the plaster (figures and chest), and of the coffee beans
     bronzeDeep: '#545454', bronze: '#d1d1d1', bronzeHigh: '#fcfcfc',
+    chestDeep: '#545454', chestMid: '#d1d1d1', chestHigh: '#fcfcfc', chestMetal: 0.7, chestLight: 0.41, chestSpec: 1.0,
+    chestAmbient: 0.1, chestBump: 1.73, chestGloss: 10, chestShow: 0,
     beanDeep: '#220e02', beanMid: '#8f5b24', beanHigh: '#e5b35d', beanMetal: 0.88, beanGold: 0.57,
   };
   const params = { ...DEFAULTS };
@@ -262,6 +264,9 @@ body.painting .relief { cursor: none !important; }
     uniform float uAspect, uIntro, uTime, uMetallic, uLight, uSpec, uAmbient, uBump, uShowNormal;
     uniform vec3 uPlaster, uBronze, uDeepC, uHighC, uBeanDeep, uBeanMid, uBeanHigh;
     uniform float uBeanMetal, uBeanGold;
+    uniform sampler2D uChestMap;   // the chest (alpha), rows 0-1320 of the relief
+    uniform vec3 uChestDeep, uChestMid, uChestHigh;
+    uniform float uChestMetal, uChestLight, uChestSpec, uChestAmbient, uChestBump, uChestGloss, uChestShow;
     ${noise}
     void main(){
       vec2 ar = vec2(uAspect, 1.0);
@@ -389,6 +394,12 @@ body.painting .relief { cursor: none !important; }
       float maskV = mk.r;
       float bean = smoothstep(0.25, 0.75, mk.g);              // coffee beans: antique gold leaning to bronze
       float reveal = max(trail, rip) * maskV * (1.0 - bean) * introP;   // the pointer no longer gilds the beans; in the opening, the hover light on what has risen
+      // the chest: its own material (not the beans in it, which keep theirs); "一直显示" shows it without the pointer
+      float rowC = (1.0 - vUv.y) * uWH.y;
+      float cw = rowC < 1320.0 ? texture2D(uChestMap, vec2(vUv.x, 1.0 - rowC / 1320.0)).a : 0.0;
+      cw *= 1.0 - bean;
+      reveal = max(reveal, cw * uChestShow * introP);
+      float kL = mix(uLight, uChestLight, cw), kS = mix(uSpec, uChestSpec, cw), kM = mix(uMetallic, uChestMetal, cw);
       // the gold that follows the reader down the page; below the main frame it goes where 落合 paints it
       float goldOn = 0.0, goldFront = 0.0, lowerG = 0.0, wetLiq = 0.0;
       vec2 wetTilt = vec2(0.0);
@@ -436,7 +447,7 @@ body.painting .relief { cursor: none !important; }
       }
 
       vec3 n = texture2D(uNormal, vUv).rgb * 2.0 - 1.0;
-      n = normalize(vec3(n.xy * uBump, n.z));
+      n = normalize(vec3(n.xy * mix(uBump, uChestBump, cw), n.z));
       if (lowerG > 0.5) {                                                  // the panels' carving: normals from its height
         float hx = texture2D(uFx, vUv + vec2(uTexB.x * 2.0, 0.0)).g - texture2D(uFx, vUv - vec2(uTexB.x * 2.0, 0.0)).g;
         float hy = texture2D(uFx, vUv + vec2(0.0, uTexB.y * 2.0)).g - texture2D(uFx, vUv - vec2(0.0, uTexB.y * 2.0)).g;
@@ -470,6 +481,9 @@ body.painting .relief { cursor: none !important; }
       cDeep = mix(cDeep, uBeanDeep + uAmbient * 0.25, bean);
       cMid  = mix(cMid,  uBeanMid, bean);
       cHigh = mix(cHigh, uBeanHigh, bean);
+      cDeep = mix(cDeep, uChestDeep + uChestAmbient * 0.35, cw);
+      cMid  = mix(cMid,  uChestMid, cw);
+      cHigh = mix(cHigh, uChestHigh, cw);
       t = mix(t, pow(clamp((lum - uBeanGold) / 0.36, 0.0, 1.0), 1.6), bean);   // more of each bean lands on gold
       vec3 ramp = t < 0.5 ? mix(cDeep, cMid, t / 0.5) : mix(cMid, cHigh, (t - 0.5) / 0.5);
 
@@ -482,21 +496,21 @@ body.painting .relief { cursor: none !important; }
       // when the pointer sits over the middle of the open lid, the lamp is turned down a little
       vec2 lidD = (uCursor - vec2(0.514, 0.7769)) / vec2(0.1863, 0.0427);
       float lidDim = 1.0 - 0.4 * (1.0 - smoothstep(0.5, 1.2, length(lidD)));
-      vec3 sheen = mix(cMid, cHigh, 0.65) * pow(nh, 10.0) * uLight * 0.85 * (0.35 + 0.65 * lamp) * lidDim;
-      vec3 glint = vec3(1.0, 0.96, 0.88) * pow(nh, 70.0) * uSpec * 0.8 * lamp * lidDim;
+      vec3 sheen = mix(cMid, cHigh, 0.65) * pow(nh, mix(10.0, uChestGloss, cw)) * kL * 0.85 * (0.35 + 0.65 * lamp) * lidDim;
+      vec3 glint = vec3(1.0, 0.96, 0.88) * pow(nh, 70.0) * kS * 0.8 * lamp * lidDim;
       // carved edges that face the pointer catch a thin line of light; it slides as the pointer moves
       vec2 tilt = n.xy / max(length(n.xy), 1e-3);
       float toward = dot(tilt, normalize(toLight + 1e-4)) * smoothstep(0.12, 0.5, length(n.xy));
-      vec3 catchlight = cHigh * smoothstep(0.35, 0.85, toward) * 0.3 * uLight * lamp * lidDim;
+      vec3 catchlight = cHigh * smoothstep(0.35, 0.85, toward) * 0.3 * kL * lamp * lidDim;
 
-      vec3 metal = ramp * (0.56 + 0.36 * wrap * uLight * atten)
+      vec3 metal = ramp * (0.56 + 0.36 * wrap * kL * atten)
                  + cHigh * box * 0.1
                  - ramp * under * 0.2
                  + sheen + glint + catchlight
                  + cHigh * front * 0.22 * maskV                  // the wave front catches a bright edge
                  - ramp * 0.4 * goldFront;                        // running gold: a shade deeper, wet
-      vec3 matte = base * (0.85 + wrap * uLight * 0.25 * atten);
-      vec3 lit = mix(matte, metal, mix(uMetallic, max(uMetallic, uBeanMetal), bean));
+      vec3 matte = base * (0.85 + wrap * kL * 0.25 * atten);
+      vec3 lit = mix(matte, metal, mix(kM, max(kM, uBeanMetal), bean));
       lit = (1.0 - exp(-lit * 1.6)) / (1.0 - exp(-1.6));    // highlights roll off instead of clipping
 
       vec3 col = mix(base, lit, reveal) + panelAdd + introAdd;
@@ -546,6 +560,25 @@ body.painting .relief { cursor: none !important; }
   const PF = window.DM_PF;
   const tPlain = MOBILE ? tBase : tex(PF('base_plain.jpg')), tFrames = MOBILE ? tBase : tex(PF('base_frames.jpg')), tFx = MOBILE ? tBase : tex(PF('cardfx.jpg')), tGold = MOBILE ? tBase : tex(PF('gold.png')), tBlank = MOBILE ? tBase : tex(PF('base_blank.jpg')), tHeight = MOBILE ? tBase : tex(PF('height.jpg')), tObj = MOBILE ? tBase : tex(PF('opening_objects.png'));
   // the gold painting below the main frame: a canvas the page paints into, shown through a texture
+  // the chest's outline: what is painted (chestCv), and the same softened by a pixel for the shader (chestTexCv)
+  const CHEST_W = 1166, CHEST_H = 1320;
+  const chestCv = document.createElement('canvas'); chestCv.width = CHEST_W; chestCv.height = CHEST_H;
+  const chestTexCv = document.createElement('canvas'); chestTexCv.width = CHEST_W; chestTexCv.height = CHEST_H;
+  const tChest = new THREE.CanvasTexture(chestTexCv); tChest.minFilter = THREE.LinearFilter; tChest.generateMipmaps = false;
+  function chestChanged() {
+    const g = chestTexCv.getContext('2d'); g.clearRect(0, 0, CHEST_W, CHEST_H);
+    g.filter = 'blur(1px)'; g.drawImage(chestCv, 0, 0); g.filter = 'none';
+    tChest.needsUpdate = true; dirty = true;
+  }
+  function chestDefault() {
+    return new Promise(res => {
+      const im = new Image();
+      im.onload = () => { const g = chestCv.getContext('2d'); g.clearRect(0, 0, CHEST_W, CHEST_H); g.drawImage(im, 0, 0); chestChanged(); res(); };
+      im.onerror = () => res();
+      im.src = 'chest_mask.png';
+    });
+  }
+  window.DM_CHEST = { cv: chestCv, W: CHEST_W, H: CHEST_H, changed: chestChanged, reset: chestDefault, ready: chestDefault() };
   const PAINT_Y0 = 1276, PAINT_W = 1166, PAINT_H = (window.DM_RH) - 1276;
   const paintCv = document.createElement('canvas'); paintCv.width = PAINT_W; paintCv.height = PAINT_H;
   const pctx = paintCv.getContext('2d', { willReadFrequently: true });
@@ -604,7 +637,9 @@ body.painting .relief { cursor: none !important; }
       uExt: { value: [[0, 1], [699, 1185], [1276, 1796], [1796, window.DM_L.ath], [window.DM_L.ath, window.DM_RH]].map(e => new THREE.Vector2(...e)) },
       uPaint: { value: tPaint }, uPaintH: { value: window.DM_RH - 1276 }, uPaintMode: { value: 0 }, uPointerOn: { value: 0 },
       uBlank: { value: tBlank }, uRub: { value: rubB.texture }, uHeight: { value: tHeight }, uIntroOn: { value: 0 }, uIntroAll: { value: 0 },
-      uObjMap: { value: tObj }, uObj: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0, 0, -1)) },
+      uObjMap: { value: tObj }, uChestMap: { value: tChest }, uChestShow: { value: 0 },
+      uChestDeep: { value: new THREE.Color() }, uChestMid: { value: new THREE.Color() }, uChestHigh: { value: new THREE.Color() },
+      uChestMetal: { value: 0.7 }, uChestLight: { value: 0.4 }, uChestSpec: { value: 1 }, uChestAmbient: { value: 0.1 }, uChestBump: { value: 1 }, uChestGloss: { value: 10 }, uObj: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0, 0, -1)) },
       uGoldSim: { value: null }, uSimOn: { value: 0 }, uSimTexel: { value: new THREE.Vector2(1 / Math.round(1166 / 2), 1 / Math.round(window.DM_RH / 2)) },
       uInkLight: { value: new THREE.Vector2(0.4803, 1 - 520 / window.DM_RH) },
       uTexB: { value: new THREE.Vector2(1 / 1166, 1 / window.DM_RH) }, uWH: { value: new THREE.Vector2(1166, window.DM_RH) },
@@ -1272,6 +1307,10 @@ body.painting .relief { cursor: none !important; }
     m.uBronze.value.set(params.bronze); m.uDeepC.value.set(params.bronzeDeep); m.uHighC.value.set(params.bronzeHigh);
     m.uBeanDeep.value.set(params.beanDeep); m.uBeanMid.value.set(params.beanMid); m.uBeanHigh.value.set(params.beanHigh);
     m.uBeanMetal.value = params.beanMetal; m.uBeanGold.value = params.beanGold;
+    m.uChestDeep.value.set(params.chestDeep); m.uChestMid.value.set(params.chestMid); m.uChestHigh.value.set(params.chestHigh);
+    m.uChestMetal.value = params.chestMetal; m.uChestLight.value = params.chestLight; m.uChestSpec.value = params.chestSpec;
+    m.uChestAmbient.value = params.chestAmbient; m.uChestBump.value = params.chestBump; m.uChestGloss.value = params.chestGloss;
+    m.uChestShow.value = params.chestShow;
     dirty = true;
   }
   applyParams();
@@ -1695,5 +1734,422 @@ body.painting .relief { cursor: none !important; }
     renderer.render(scene, camera);
   }
   requestAnimationFrame(frame);
+})();
+</script>
+
+<!-- ===== colour & material tuner (added by tools/make_tuner.py) ===== -->
+<style>
+.tn {
+  position: fixed; z-index: 40; top: 14px; right: 14px; bottom: 14px; width: 300px; overflow-y: auto;
+  padding: 14px 16px 0; border-radius: 14px; background: rgba(28,24,20,.88); color: #f2ece2;
+  font: 13px/1.3 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 8px 30px rgba(0,0,0,.25);
+}
+.tn[hidden], .tn-pill[hidden] { display: none; }
+/* minimised: a small pill in the corner, out of the way of the relief */
+.tn-pill {
+  position: fixed; z-index: 40; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 6px;
+  padding: 9px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.18); cursor: pointer;
+  background: rgba(28,24,20,.72); color: #f2ece2; font: 13px/1 -apple-system, "PingFang SC", sans-serif;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 4px 16px rgba(0,0,0,.2); opacity: .8;
+}
+.tn-pill:hover { opacity: 1; }
+.tn-pill i { width: 10px; height: 10px; border-radius: 50%; background: linear-gradient(135deg, #f2c473, #8f6d4a); }
+.tn-min { font-size: 16px !important; line-height: 1 !important; padding: 4px 10px 6px !important; }
+.tn-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tn-head b { font-size: 14px; letter-spacing: .02em; }
+.tn-hint { color: #b9ad9b; font-size: 12px; margin: 6px 0 4px; }
+.tn h3 { margin: 16px 0 8px; font-size: 12px; font-weight: 600; color: #d9b874; letter-spacing: .06em; }
+.tn-row { display: grid; grid-template-columns: 74px 1fr 38px; align-items: center; gap: 8px; margin: 7px 0; }
+.tn-row label { color: #d8cdbb; }
+.tn-row input[type=range] { width: 100%; accent-color: #c9a25a; }
+.tn-row input[type=color] { width: 100%; height: 24px; padding: 0; border: 1px solid rgba(255,255,255,.2); border-radius: 6px; background: none; cursor: pointer; }
+.tn-v { text-align: right; color: #b9ad9b; font-variant-numeric: tabular-nums; font-size: 12px; }
+.tn button {
+  font: inherit; color: inherit; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14);
+  border-radius: 8px; padding: 6px 10px; cursor: pointer;
+}
+.tn button:hover { background: rgba(255,255,255,.16); }
+.tn button:disabled { opacity: .4; cursor: default; }
+.tn-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; position: sticky; bottom: 0; padding: 10px 0 14px; background: rgb(32,28,23); }
+.tn-primary { background: #c9a25a !important; border-color: #c9a25a !important; color: #1c1712 !important; font-weight: 600; }
+.tn-btns { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 2px; }
+@media (max-width: 820px) { .tn, .tn-pill { display: none !important; } }
+.tn-status { width: 100%; color: #b9ad9b; font-size: 12px; margin-top: 4px; }
+</style>
+<aside class="tn" id="tn" aria-label="颜色和质感">
+  <div class="tn-head"><b>颜色和质感</b><button id="tnFold" class="tn-min" aria-label="缩小面板（快捷键 H）" title="缩小面板（H）">—</button></div>
+  <div class="tn-body">
+    <p class="tn-hint">改完用鼠标划过浮雕、碰一下品牌字就能看到效果；宝箱可以拉「一直显示」直接看。右上角「—」或按 H 可以把面板缩到角落。满意了点「保存」，再告诉 Claude 同步到网站。</p>
+    <div id="tnGroups"></div>
+    <div class="tn-actions">
+      <button id="tnSave" class="tn-primary">保存</button>
+      <button id="tnCompare" title="按住时显示网站现在的样子">按住看原版</button>
+      <button id="tnReset">恢复网站原版</button>
+      <div class="tn-status" id="tnStatus" role="status">载入中…</div>
+    </div>
+  </div>
+</aside>
+<button class="tn-pill" id="tnPill" hidden aria-label="展开颜色和质感面板（快捷键 H）" title="展开面板（H）"><i></i>调色</button>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const status = t => { $('tnStatus').textContent = t; };
+  // what each control drives; `inv` sliders read the other way round (further right = lower value)
+  const GROUPS = [
+    { title: '浮雕金属（人物）', target: 'relief', items: [
+      { k: 'bronzeDeep', label: '暗部颜色', type: 'color' },
+      { k: 'bronze', label: '主色', type: 'color' },
+      { k: 'bronzeHigh', label: '高光颜色', type: 'color' },
+      { k: 'metallic', label: '金属度', min: 0, max: 1, step: .01 },
+      { k: 'light', label: '光照强度', min: 0, max: 2, step: .01 },
+      { k: 'spec', label: '高光', min: 0, max: 2, step: .01 },
+      { k: 'ambient', label: '暗部亮度', min: 0, max: .5, step: .01 },
+      { k: 'bump', label: '凹凸强度', min: 0, max: 2, step: .01 },
+    ]},
+    { title: '宝箱', target: 'relief', chest: true, items: [
+      { k: 'chestDeep', label: '暗部颜色', type: 'color' },
+      { k: 'chestMid', label: '主色', type: 'color' },
+      { k: 'chestHigh', label: '高光颜色', type: 'color' },
+      { k: 'chestMetal', label: '金属度', min: 0, max: 1, step: .01 },
+      { k: 'chestLight', label: '光照强度', min: 0, max: 2, step: .01 },
+      { k: 'chestSpec', label: '高光', min: 0, max: 2, step: .01 },
+      { k: 'chestGloss', label: '光泽锐利', min: 2, max: 60, step: 1 },
+      { k: 'chestAmbient', label: '暗部亮度', min: 0, max: .5, step: .01 },
+      { k: 'chestBump', label: '凹凸强度', min: 0, max: 3, step: .01 },
+      { k: 'chestShow', label: '一直显示', min: 0, max: 1, step: .01 },
+    ]},
+    { title: '咖啡豆', target: 'relief', items: [
+      { k: 'beanDeep', label: '暗部颜色', type: 'color' },
+      { k: 'beanMid', label: '主色', type: 'color' },
+      { k: 'beanHigh', label: '亮部颜色', type: 'color' },
+      { k: 'beanMetal', label: '金属度', min: .3, max: 1, step: .01 },
+      { k: 'beanGold', label: '金色面积', min: .4, max: .8, step: .01, inv: true },
+    ]},
+    { title: '鼠标划过的范围', target: 'relief', items: [
+      { k: 'brush', label: '笔刷大小', min: .03, max: .4, step: .01 },
+      { k: 'soft', label: '笔刷柔边', min: 0, max: .4, step: .01 },
+      { k: 'decay', label: '消退速度', min: .1, max: 2, step: .01 },
+    ]},
+    { title: '品牌字的金色', target: 'crest', items: [
+      { k: 'rest', label: '静止明暗', min: .6, max: 1.2, step: .01 },
+      { k: 'tone', label: '金色亮度', min: .6, max: 1.5, step: .01 },
+      { k: 'grain', label: '磨砂颗粒', min: 0, max: .4, step: .01 },
+      { k: 'satin', label: '光泽', min: 0, max: 1, step: .01 },
+      { k: 'sparkle', label: '闪点', min: 0, max: 1, step: .01 },
+    ]},
+  ];
+  let R, C, changed = false;
+  const tgt = t => t === 'relief' ? R : C;
+  const items = () => GROUPS.flatMap(g => g.items);
+  function build() {
+    const box = $('tnGroups');
+    for (const g of GROUPS) {
+      const h = document.createElement('h3'); h.textContent = g.title; box.appendChild(h);
+      for (const it of g.items) {
+        const row = document.createElement('div'); row.className = 'tn-row';
+        const id = 'tn_' + g.target + '_' + it.k;
+        const lab = document.createElement('label'); lab.htmlFor = id; lab.textContent = it.label;
+        const inp = document.createElement('input'); inp.id = id;
+        const val = document.createElement('span'); val.className = 'tn-v';
+        if (it.type === 'color') inp.type = 'color';
+        else { inp.type = 'range'; inp.min = it.min; inp.max = it.max; inp.step = it.step; }
+        it.inp = inp; it.val = val; it.target = g.target;
+        inp.addEventListener('input', () => {
+          let v = it.type === 'color' ? inp.value : +inp.value;
+          if (it.inv) v = +(it.min + it.max - v).toFixed(3);
+          tgt(it.target).params[it.k] = v; tgt(it.target).apply(); show(it); markChanged();
+        });
+        row.append(lab, inp, val); box.appendChild(row);
+      }
+      if (g.chest) {
+        const row = document.createElement('div'); row.className = 'tn-btns';
+        const cut = document.createElement('button'); cut.textContent = '抠箱子（画 / 擦）';
+        cut.title = '打开抠图编辑：画上的地方算宝箱，擦掉的不算';
+        cut.onclick = () => window.DM_CHEST_EDIT && window.DM_CHEST_EDIT.open();
+        const same = document.createElement('button'); same.textContent = '和人物一样';
+        same.title = '宝箱的颜色和质感改回和人物相同';
+        same.onclick = () => {
+          const P = R.params, pairs = [['chestDeep', 'bronzeDeep'], ['chestMid', 'bronze'], ['chestHigh', 'bronzeHigh'], ['chestMetal', 'metallic'],
+                                      ['chestLight', 'light'], ['chestSpec', 'spec'], ['chestAmbient', 'ambient'], ['chestBump', 'bump']];
+          for (const [c, f] of pairs) P[c] = P[f];
+          P.chestGloss = 10; R.apply(); items().forEach(show); markChanged();
+        };
+        row.append(cut, same); box.appendChild(row);
+      }
+    }
+  }
+  function show(it) {
+    const v = tgt(it.target).params[it.k];
+    if (it.type === 'color') { it.inp.value = v; it.val.textContent = ''; return; }
+    const shown = it.inv ? +(it.min + it.max - v).toFixed(3) : v;
+    it.inp.value = shown; it.val.textContent = shown.toFixed(2);
+  }
+  function load(saved) {
+    for (const it of items()) {
+      const T = tgt(it.target), from = saved && saved[it.target];
+      let v = from && from[it.k] !== undefined ? from[it.k] : T.DEFAULTS[it.k];
+      const ok = it.type === 'color' ? typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) : typeof v === 'number' && isFinite(v);
+      T.params[it.k] = ok ? v : T.DEFAULTS[it.k];
+    }
+    R.apply(); C.apply(); items().forEach(show);
+  }
+  const snapshot = () => {
+    const o = { relief: {}, crest: {} };
+    for (const it of items()) o[it.target][it.k] = tgt(it.target).params[it.k];
+    return o;
+  };
+  function markChanged() { changed = true; status('有未保存的修改'); }
+
+  const fold = small => { $('tn').hidden = small; $('tnPill').hidden = !small; (small ? $('tnPill') : $('tnFold')).focus({ preventScroll: true }); };
+  $('tnFold').onclick = () => fold(true);
+  $('tnPill').onclick = () => fold(false);
+  $('tnReset').onclick = () => { load(null); markChanged(); };
+  // hold to compare with what the live site uses
+  let held = null;
+  const down = () => { if (held) return; held = snapshot(); load(null); status('正在显示网站原版'); };
+  const up = () => { if (!held) return; load(held); held = null; status(changed ? '有未保存的修改' : '已恢复你的参数'); };
+  $('tnCompare').addEventListener('pointerdown', down);
+  addEventListener('pointerup', up); $('tnCompare').addEventListener('pointerleave', up);
+  addEventListener('beforeunload', e => { if (changed) { e.preventDefault(); e.returnValue = ''; } });
+
+  let db = null;
+  $('tnSave').onclick = async () => {
+    if (!db) { status('这里不能保存'); return; }
+    $('tnSave').disabled = true; status('保存中…');
+    try {
+      await db.doc('tuning/current').set({ ...snapshot(), savedAt: new Date().toISOString() });
+      changed = false; status('已保存 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) + '，告诉 Claude 同步');
+    } catch (err) { status(err && err.code === 'rate_limited' ? '保存太频繁，稍等再试' : '保存失败，请再试一次'); }
+    finally { $('tnSave').disabled = false; }
+  };
+  addEventListener('keydown', e => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('tnSave').click(); return; }
+    if (!e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'h' && !(e.target.closest && e.target.closest('input'))) fold(!$('tn').hidden);
+  });
+
+  (async () => {
+    await new Promise(res => { const t = setInterval(() => { if (window.DM_RELIEF && window.DM_CREST) { clearInterval(t); res(); } }, 50); });
+    R = window.DM_RELIEF; C = window.DM_CREST; build(); load(null);
+    db = (window.claude && window.claude.use) ? await window.claude.use('db').catch(() => null) : null;
+    let note = '显示的是网站现在的参数';
+    if (db) {
+      try {
+        const snap = await Promise.race([db.doc('tuning/current').get(), new Promise((_, r) => setTimeout(() => r('timeout'), 10000))]);
+        const v = snap && (snap.data ? snap.data() : snap);
+        if (v && (v.relief || v.crest)) { load(v); note = '已载入上次保存的参数'; }
+      } catch (e) { /* nothing saved yet */ }
+    } else note += '（这里不能保存）';
+    status(note);
+  })();
+})();
+</script>
+
+<!-- ===== the chest editor (落合 2026-12-01: "抠图就是可以画可以擦的那个界面，我也要亲自地去抠一下") =====
+     A full-screen view of the main relief at full resolution with the chest's outline laid over it in red. Paint adds to the
+     chest, erase takes away; the page's chest material follows every stroke. Saved to the artifact (asset + db chest/mask)
+     and loaded the next time the page opens. Opened from the tuning panel's chest group. Desktop only. -->
+<style>
+.ce { position: fixed; inset: 0; z-index: 60; background: #d9d3cb; }
+.ce[hidden] { display: none; }
+.ce canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: none; touch-action: none; }
+.ce.pan canvas { cursor: grab; }
+.ce-bar {
+  position: absolute; z-index: 2; left: 14px; top: 14px; width: 250px; padding: 12px 14px; border-radius: 14px;
+  background: rgba(28,24,20,.9); color: #f2ece2; font: 13px/1.35 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  box-shadow: 0 8px 30px rgba(0,0,0,.25); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+.ce-bar b { font-size: 14px; }
+.ce-bar p { margin: 6px 0; color: #c8bdac; font-size: 12px; }
+.ce-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+.ce-bar button {
+  font: inherit; color: inherit; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16);
+  border-radius: 8px; padding: 6px 10px; cursor: pointer;
+}
+.ce-bar button:hover { background: rgba(255,255,255,.16); }
+.ce-bar button[aria-pressed="true"] { background: #c9a25a; border-color: #c9a25a; color: #1c1712; font-weight: 600; }
+.ce-bar button.ce-primary { background: #c9a25a; border-color: #c9a25a; color: #1c1712; font-weight: 600; }
+.ce-bar button:disabled { opacity: .4; cursor: default; }
+.ce-bar label { display: grid; grid-template-columns: 40px 1fr 48px; align-items: center; gap: 6px; margin: 8px 0; color: #d8cdbb; }
+.ce-bar input[type=range] { width: 100%; accent-color: #c9a25a; }
+.ce-v { text-align: right; color: #b9ad9b; font-variant-numeric: tabular-nums; font-size: 12px; }
+#ceStatus { display: block; min-height: 1.2em; color: #e7c873; font-size: 12px; margin-top: 4px; }
+.ce-ring { position: fixed; z-index: 61; pointer-events: none; border-radius: 50%; border: 1.5px solid rgba(220, 50, 40, .95); box-shadow: 0 0 0 1px rgba(255,255,255,.7); }
+.ce-ring.erase { border-style: dashed; border-color: rgba(40, 30, 20, .9); }
+.ce-ring[hidden] { display: none; }
+@media (max-width: 820px) { .ce, .ce-ring { display: none !important; } }
+</style>
+<div class="ce" id="ce" hidden aria-label="抠箱子">
+  <canvas id="ceCv"></canvas>
+  <div class="ce-bar">
+    <b>抠箱子</b>
+    <p>红色是现在算作宝箱的地方。「画」把地方加进宝箱，「擦」去掉。豆子不用管，它们一直用自己的金色。</p>
+    <div class="ce-row"><button data-ce-tool="paint" aria-pressed="true">画</button><button data-ce-tool="erase" aria-pressed="false">擦</button><button id="ceTint" aria-pressed="true" title="按 T 切换">红色范围</button></div>
+    <label>笔刷 <input type="range" id="ceSize" min="0" max="100" value="55"> <span class="ce-v" id="ceSizeV"></span></label>
+    <p>键盘 [ 和 ] 改笔刷大小，⌘Z 撤销，T 显示 / 隐藏红色。</p>
+    <div class="ce-row"><button id="ceUndo">撤销</button><button id="ceReset">恢复最初</button><button id="ceClear">全部清空</button></div>
+    <div class="ce-row"><button id="ceOut">缩小 −</button><button id="ceIn">放大 +</button><button id="ceFit">看全箱子</button></div>
+    <p>双指捏合或 ⌘/Ctrl + 滚轮缩放；滚轮或双指滑动移动画面；按住空格拖动也可以移动。</p>
+    <div class="ce-row"><button id="ceSave" class="ce-primary">保存</button><button id="ceDone">完成，回到页面</button></div>
+    <span id="ceStatus" role="status"></span>
+  </div>
+</div>
+<div class="ce-ring" id="ceRing" hidden></div>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const ce = $('ce'), cv = $('ceCv'), ctx = cv.getContext('2d'), ring = $('ceRing');
+  const status = t => { $('ceStatus').textContent = t; };
+  let C = null, mctx = null, open = false, tool = 'paint', size = 16, stroke = null, undo = [], changed = false, tintOn = true;
+  let zs = 1, zx = 0, zy = 0, queued = false, panning = null, spaceDown = false;
+  const baseIm = new Image(); baseIm.src = 'base.jpg'; baseIm.onload = () => draw();
+  const tint = document.createElement('canvas'), tc = tint.getContext('2d');
+
+  function retint() {
+    tint.width = C.W; tint.height = C.H;
+    tc.globalCompositeOperation = 'source-over'; tc.clearRect(0, 0, C.W, C.H); tc.drawImage(C.cv, 0, 0);
+    tc.globalCompositeOperation = 'source-in'; tc.fillStyle = 'rgb(225, 40, 30)'; tc.fillRect(0, 0, C.W, C.H);
+    tc.globalCompositeOperation = 'source-over';
+  }
+  function draw() {
+    if (!open || queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      const dpr = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight;
+      if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#d9d3cb'; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.setTransform(dpr * zs, 0, 0, dpr * zs, -zx * zs * dpr, -zy * zs * dpr);
+      ctx.imageSmoothingEnabled = zs < 6;                              // very close: the picture's own pixels
+      if (baseIm.complete) ctx.drawImage(baseIm, 0, 0, C.W, C.H, 0, 0, C.W, C.H);
+      if (tintOn) { ctx.globalAlpha = 0.45; ctx.drawImage(tint, 0, 0); ctx.globalAlpha = 1; }
+    });
+  }
+  // the chest fills the view: its box in the relief is about x 260-900, y 400-1140
+  function fit() { const w = innerWidth, h = innerHeight, bw = 700, bh = 800; zs = Math.min(w / bw, h / bh) * 0.92; zx = 580 - w / zs / 2; zy = 770 - h / zs / 2; draw(); }
+  function zoom(f, sx, sy) { const px = sx / zs + zx, py = sy / zs + zy; zs = Math.min(Math.max(zs * f, 0.2), 16); zx = px - sx / zs; zy = py - sy / zs; draw(); }
+
+  const sizeOf = v => 0.5 * Math.pow(160, v / 100);              // half a pixel to 80 px radius, fine steps at the small end
+  const setSize = v => { v = Math.min(Math.max(v, 0), 100); $('ceSize').value = v; size = sizeOf(v); $('ceSizeV').textContent = (size * 2 < 10 ? (size * 2).toFixed(1) : Math.round(size * 2)) + ' px'; };
+  $('ceSize').addEventListener('input', e => setSize(+e.target.value));
+  setSize(55);
+  function dab(x, y) {
+    const rr = size + 0.5, inner = Math.max(0, (size - 0.5) / rr);
+    const g = mctx.createRadialGradient(x, y, 0, x, y, rr);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(inner, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    mctx.globalCompositeOperation = tool === 'erase' ? 'destination-out' : 'source-over';
+    mctx.fillStyle = g; mctx.beginPath(); mctx.arc(x, y, rr, 0, Math.PI * 2); mctx.fill();
+    mctx.globalCompositeOperation = 'source-over';
+  }
+  function snapshot() {
+    const c = document.createElement('canvas'); c.width = C.W; c.height = C.H; c.getContext('2d').drawImage(C.cv, 0, 0);
+    undo.push(c); if (undo.length > 20) undo.shift();
+  }
+  function after(final) {
+    retint(); draw();
+    if (final) { C.changed(); changed = true; status('有改动，记得保存'); }
+  }
+  const pt = e => [e.clientX / zs + zx, e.clientY / zs + zy];
+  cv.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (e.ctrlKey || e.metaKey) zoom(Math.min(Math.max(Math.exp(-e.deltaY * 0.01), 0.8), 1.25), e.clientX, e.clientY);
+    else { zx += e.deltaX / zs; zy += e.deltaY / zs; draw(); }
+  }, { passive: false });
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('pointerdown', e => {
+    cv.setPointerCapture(e.pointerId);
+    if (spaceDown || e.button === 1 || e.button === 2) { panning = [e.clientX, e.clientY, zx, zy]; return; }
+    if (e.button !== 0) return;
+    snapshot();
+    const [x, y] = pt(e); stroke = [x, y]; dab(x, y); after(false);
+  });
+  cv.addEventListener('pointermove', e => {
+    if (panning) { zx = panning[2] - (e.clientX - panning[0]) / zs; zy = panning[3] - (e.clientY - panning[1]) / zs; draw(); return; }
+    const d = Math.max(size * 2 * zs, 6);
+    ring.hidden = spaceDown; ring.style.width = ring.style.height = d + 'px';
+    ring.style.left = (e.clientX - d / 2) + 'px'; ring.style.top = (e.clientY - d / 2) + 'px';
+    ring.classList.toggle('erase', tool === 'erase');
+    if (!stroke) return;
+    const [x, y] = pt(e), [x0, y0] = stroke, n = Math.max(1, Math.ceil(Math.hypot(x - x0, y - y0) / Math.max(size * 0.25, 0.2)));
+    for (let i = 1; i <= n; i++) dab(x0 + (x - x0) * i / n, y0 + (y - y0) * i / n);
+    stroke = [x, y]; after(false);
+  });
+  const end = () => { panning = null; if (stroke) { stroke = null; after(true); } };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('pointerleave', () => { ring.hidden = true; });
+
+  ce.querySelectorAll('[data-ce-tool]').forEach(b => b.addEventListener('click', () => {
+    tool = b.dataset.ceTool; ce.querySelectorAll('[data-ce-tool]').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+  }));
+  const toggleTint = () => { tintOn = !tintOn; $('ceTint').setAttribute('aria-pressed', tintOn ? 'true' : 'false'); draw(); };
+  $('ceTint').addEventListener('click', toggleTint);
+  $('ceIn').addEventListener('click', () => zoom(1.5, innerWidth / 2, innerHeight / 2));
+  $('ceOut').addEventListener('click', () => zoom(1 / 1.5, innerWidth / 2, innerHeight / 2));
+  $('ceFit').addEventListener('click', fit);
+  $('ceUndo').addEventListener('click', () => { const c = undo.pop(); if (!c) return; mctx.clearRect(0, 0, C.W, C.H); mctx.drawImage(c, 0, 0); after(true); status('撤销了一步'); });
+  $('ceReset').addEventListener('click', async () => { snapshot(); await C.reset(); after(true); status('已恢复成最初的范围（还没保存）'); });
+  $('ceClear').addEventListener('click', () => { snapshot(); mctx.clearRect(0, 0, C.W, C.H); after(true); status('已全部清空（还没保存）'); });
+  addEventListener('resize', () => draw());
+  addEventListener('keydown', e => {
+    if (!open) return;
+    if (e.target.closest && e.target.closest('input')) return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $('ceUndo').click(); return; }
+    if (e.metaKey || e.ctrlKey) return;
+    if (e.code === 'Space') { spaceDown = true; ce.classList.add('pan'); e.preventDefault(); }
+    else if (e.key === '[') setSize(+$('ceSize').value - 4);
+    else if (e.key === ']') setSize(+$('ceSize').value + 4);
+    else if (e.key.toLowerCase() === 't') toggleTint();
+    e.stopPropagation();
+  }, true);
+  addEventListener('keyup', e => { if (e.code === 'Space') { spaceDown = false; ce.classList.remove('pan'); } });
+
+  // saving: the outline goes to the artifact's own storage (a picture, and where it is in db chest/mask)
+  const use = name => (window.claude && window.claude.use) ? window.claude.use(name).catch(() => null) : Promise.resolve(null);
+  $('ceSave').addEventListener('click', async () => {
+    const [assets, db] = await Promise.all([use('assets'), use('db')]);
+    if (!assets || !db) { status('这里不能保存（需要在 claude.ai 里打开）'); return; }
+    $('ceSave').disabled = true; status('保存中…');
+    try {
+      const blob = await new Promise(res => C.cv.toBlob(res, 'image/png'));
+      const up = await assets.upload(blob);
+      const old = await db.doc('chest/mask').get();
+      await db.doc('chest/mask').set({ asset: up.id, savedAt: new Date().toISOString(), w: C.W, h: C.H });
+      const prev = old && old.exists ? old.data() : null;
+      if (prev && prev.asset && prev.asset !== up.id) assets.delete(prev.asset).catch(() => {});
+      changed = false;
+      status('已保存 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) + '，告诉 Claude 同步');
+    } catch (err) { status(err && err.code === 'rate_limited' ? '保存太频繁，稍等再试' : '保存失败，请再试一次'); }
+    finally { $('ceSave').disabled = false; }
+  });
+  function close() { open = false; ce.hidden = true; ring.hidden = true; if (changed) { const t = document.getElementById('tnStatus'); if (t) t.textContent = '抠图有改动还没保存（在抠箱子里点保存）'; } }
+  $('ceDone').addEventListener('click', close);
+  addEventListener('beforeunload', e => { if (changed) { e.preventDefault(); e.returnValue = ''; } });
+
+  window.DM_CHEST_EDIT = {
+    open() {
+      if (!C) return;
+      open = true; ce.hidden = false; retint(); fit();
+      if (!$('ceStatus').textContent) status('从这里开始画或擦');
+    },
+    close,
+  };
+  // wait for the page's chest, then load the saved outline, if any
+  (async () => {
+    await new Promise(res => { const t = setInterval(() => { if (window.DM_CHEST) { clearInterval(t); res(); } }, 50); });
+    C = window.DM_CHEST; mctx = C.cv.getContext('2d');
+    await C.ready;
+    if (window.DM_PHONE) return;
+    const db = await use('db');
+    if (!db) return;
+    try {
+      const snap = await Promise.race([db.doc('chest/mask').get(), new Promise((_, r) => setTimeout(() => r('timeout'), 10000))]);
+      const v = snap && snap.exists ? snap.data() : null;
+      if (v && v.asset) {
+        const im = new Image();
+        im.onload = () => { mctx.clearRect(0, 0, C.W, C.H); mctx.drawImage(im, 0, 0); C.changed(); if (open) after(false); status('已载入上次保存的抠图'); };
+        im.src = '/_blob/' + v.asset;
+      }
+    } catch (e) { /* nothing saved yet */ }
+  })();
 })();
 </script>

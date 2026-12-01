@@ -1235,6 +1235,62 @@ sub('''      introRunning = p < 1;
     if (!MOBILE) { mainMat.uniforms.uIntro.value = 2; introRunning = false; }   // on desktop the opening is the crest's''')
 src = (src.replace('@W@', str(W)).replace('@H@', '(window.DM_RH)').replace('@PHONE_H@', str(LAYOUTS['phone']['RH']))
        .replace('@L_PHONE@', json.dumps(LAYOUTS['phone'], separators=(',', ':'))).replace('@L_DESK@', json.dumps(LAYOUTS['desk'], separators=(',', ':'))))
+# ---------- the chest's own material (落合 2026-12-01: "把箱子抠出来，我想给箱子更换材质") ----------
+# site/chest_mask.png (tools/make_chest_mask.py) says where the chest is, in the main relief's rows (0-1320, the same on both
+# layouts); 落合 can repaint it with the chest editor. Where it is, the metal takes the chest's own colours, metal, light,
+# gloss and depth instead of the figures'. Its values start equal to the figures', so nothing changes until they are tuned.
+sub('''uniform float uBeanMetal, uBeanGold;''', '''uniform float uBeanMetal, uBeanGold;
+    uniform sampler2D uChestMap;   // the chest (alpha), rows 0-1320 of the relief
+    uniform vec3 uChestDeep, uChestMid, uChestHigh;
+    uniform float uChestMetal, uChestLight, uChestSpec, uChestAmbient, uChestBump, uChestGloss, uChestShow;''')
+sub('''      // the gold that follows the reader down the page; below the main frame it goes where 落合 paints it''',
+    '''      // the chest: its own material (not the beans in it, which keep theirs); "一直显示" shows it without the pointer
+      float rowC = (1.0 - vUv.y) * uWH.y;
+      float cw = rowC < 1320.0 ? texture2D(uChestMap, vec2(vUv.x, 1.0 - rowC / 1320.0)).a : 0.0;
+      cw *= 1.0 - bean;
+      reveal = max(reveal, cw * uChestShow * introP);
+      float kL = mix(uLight, uChestLight, cw), kS = mix(uSpec, uChestSpec, cw), kM = mix(uMetallic, uChestMetal, cw);
+      // the gold that follows the reader down the page; below the main frame it goes where 落合 paints it''')
+sub('''      n = normalize(vec3(n.xy * uBump, n.z));''', '''      n = normalize(vec3(n.xy * mix(uBump, uChestBump, cw), n.z));''')
+sub('''      cHigh = mix(cHigh, uBeanHigh, bean);''', '''      cHigh = mix(cHigh, uBeanHigh, bean);
+      cDeep = mix(cDeep, uChestDeep + uChestAmbient * 0.35, cw);
+      cMid  = mix(cMid,  uChestMid, cw);
+      cHigh = mix(cHigh, uChestHigh, cw);''')
+sub('''pow(nh, 10.0) * uLight * 0.85''', '''pow(nh, mix(10.0, uChestGloss, cw)) * kL * 0.85''')
+sub('''pow(nh, 70.0) * uSpec * 0.8''', '''pow(nh, 70.0) * kS * 0.8''')
+sub('''* 0.3 * uLight * lamp * lidDim;''', '''* 0.3 * kL * lamp * lidDim;''')
+sub('''vec3 metal = ramp * (0.56 + 0.36 * wrap * uLight * atten)''', '''vec3 metal = ramp * (0.56 + 0.36 * wrap * kL * atten)''')
+sub('''vec3 matte = base * (0.85 + wrap * uLight * 0.25 * atten);''', '''vec3 matte = base * (0.85 + wrap * kL * 0.25 * atten);''')
+sub('''mix(uMetallic, max(uMetallic, uBeanMetal), bean)''', '''mix(kM, max(kM, uBeanMetal), bean)''')
+sub('''  const PAINT_Y0 = 1276,''', '''  // the chest's outline: what is painted (chestCv), and the same softened by a pixel for the shader (chestTexCv)
+  const CHEST_W = 1166, CHEST_H = 1320;
+  const chestCv = document.createElement('canvas'); chestCv.width = CHEST_W; chestCv.height = CHEST_H;
+  const chestTexCv = document.createElement('canvas'); chestTexCv.width = CHEST_W; chestTexCv.height = CHEST_H;
+  const tChest = new THREE.CanvasTexture(chestTexCv); tChest.minFilter = THREE.LinearFilter; tChest.generateMipmaps = false;
+  function chestChanged() {
+    const g = chestTexCv.getContext('2d'); g.clearRect(0, 0, CHEST_W, CHEST_H);
+    g.filter = 'blur(1px)'; g.drawImage(chestCv, 0, 0); g.filter = 'none';
+    tChest.needsUpdate = true; dirty = true;
+  }
+  function chestDefault() {
+    return new Promise(res => {
+      const im = new Image();
+      im.onload = () => { const g = chestCv.getContext('2d'); g.clearRect(0, 0, CHEST_W, CHEST_H); g.drawImage(im, 0, 0); chestChanged(); res(); };
+      im.onerror = () => res();
+      im.src = 'chest_mask.png';
+    });
+  }
+  window.DM_CHEST = { cv: chestCv, W: CHEST_W, H: CHEST_H, changed: chestChanged, reset: chestDefault, ready: chestDefault() };
+  const PAINT_Y0 = 1276,''')
+sub('''uObjMap: { value: tObj },''', '''uObjMap: { value: tObj }, uChestMap: { value: tChest }, uChestShow: { value: 0 },
+      uChestDeep: { value: new THREE.Color() }, uChestMid: { value: new THREE.Color() }, uChestHigh: { value: new THREE.Color() },
+      uChestMetal: { value: 0.7 }, uChestLight: { value: 0.4 }, uChestSpec: { value: 1 }, uChestAmbient: { value: 0.1 }, uChestBump: { value: 1 }, uChestGloss: { value: 10 },''')
+sub('''    m.uBeanMetal.value = params.beanMetal; m.uBeanGold.value = params.beanGold;''', '''    m.uBeanMetal.value = params.beanMetal; m.uBeanGold.value = params.beanGold;
+    m.uChestDeep.value.set(params.chestDeep); m.uChestMid.value.set(params.chestMid); m.uChestHigh.value.set(params.chestHigh);
+    m.uChestMetal.value = params.chestMetal; m.uChestLight.value = params.chestLight; m.uChestSpec.value = params.chestSpec;
+    m.uChestAmbient.value = params.chestAmbient; m.uChestBump.value = params.chestBump; m.uChestGloss.value = params.chestGloss;
+    m.uChestShow.value = params.chestShow;''')
+
 # 落合 2026-12-01: the silver metal saved in the tuner goes on this page only (the homepage keeps its own settings).
 # Only the colours and finish; nothing else from the tuner's older page comes with it.
 import re
@@ -1249,7 +1305,55 @@ def put(block_name, values):
         body, n = re.subn(r'(\b' + re.escape(k) + r':\s*)([^,\n}]+)', lambda mm: mm.group(1) + val, body, count=1)
         assert n == 1, k
     src = src[:m.start(1)] + body + src[m.end(1):]
-put('DEFAULTS', TUNING['relief']); put('CP_DEFAULTS', TUNING['crest'])
+rel = TUNING['relief']
+sub("    beanDeep: '#220e02',", """    chestDeep: '#000000', chestMid: '#000000', chestHigh: '#000000', chestMetal: 0, chestLight: 0, chestSpec: 0,
+    chestAmbient: 0, chestBump: 0, chestGloss: 10, chestShow: 0,
+    beanDeep: '#220e02',""")
+put('DEFAULTS', {'chestDeep': rel['bronzeDeep'], 'chestMid': rel['bronze'], 'chestHigh': rel['bronzeHigh'], 'chestMetal': rel['metallic'],
+                 'chestLight': rel['light'], 'chestSpec': rel['spec'], 'chestAmbient': rel['ambient'], 'chestBump': rel['bump']})
+put('DEFAULTS', rel); put('CP_DEFAULTS', TUNING['crest'])
+
+# ---------- the tuning panel (H, as in the tuner) with the chest's own group, and the chest editor; desktop only ----------
+panel = (root / 'tools/tuner_panel.html').read_text()
+for a, b in [
+    ("{ title: '浮雕金属（人物、宝箱）', target: 'relief', items: [", "{ title: '浮雕金属（人物）', target: 'relief', items: ["),
+    ("""    { title: '咖啡豆', target: 'relief', items: [""", """    { title: '宝箱', target: 'relief', chest: true, items: [
+      { k: 'chestDeep', label: '暗部颜色', type: 'color' },
+      { k: 'chestMid', label: '主色', type: 'color' },
+      { k: 'chestHigh', label: '高光颜色', type: 'color' },
+      { k: 'chestMetal', label: '金属度', min: 0, max: 1, step: .01 },
+      { k: 'chestLight', label: '光照强度', min: 0, max: 2, step: .01 },
+      { k: 'chestSpec', label: '高光', min: 0, max: 2, step: .01 },
+      { k: 'chestGloss', label: '光泽锐利', min: 2, max: 60, step: 1 },
+      { k: 'chestAmbient', label: '暗部亮度', min: 0, max: .5, step: .01 },
+      { k: 'chestBump', label: '凹凸强度', min: 0, max: 3, step: .01 },
+      { k: 'chestShow', label: '一直显示', min: 0, max: 1, step: .01 },
+    ]},
+    { title: '咖啡豆', target: 'relief', items: ["""),
+    ("""        row.append(lab, inp, val); box.appendChild(row);
+      }""", """        row.append(lab, inp, val); box.appendChild(row);
+      }
+      if (g.chest) {
+        const row = document.createElement('div'); row.className = 'tn-btns';
+        const cut = document.createElement('button'); cut.textContent = '抠箱子（画 / 擦）';
+        cut.title = '打开抠图编辑：画上的地方算宝箱，擦掉的不算';
+        cut.onclick = () => window.DM_CHEST_EDIT && window.DM_CHEST_EDIT.open();
+        const same = document.createElement('button'); same.textContent = '和人物一样';
+        same.title = '宝箱的颜色和质感改回和人物相同';
+        same.onclick = () => {
+          const P = R.params, pairs = [['chestDeep', 'bronzeDeep'], ['chestMid', 'bronze'], ['chestHigh', 'bronzeHigh'], ['chestMetal', 'metallic'],
+                                      ['chestLight', 'light'], ['chestSpec', 'spec'], ['chestAmbient', 'ambient'], ['chestBump', 'bump']];
+          for (const [c, f] of pairs) P[c] = P[f];
+          P.chestGloss = 10; R.apply(); items().forEach(show); markChanged();
+        };
+        row.append(cut, same); box.appendChild(row);
+      }"""),
+    ("改完用鼠标划过浮雕、碰一下品牌字就能看到效果。", "改完用鼠标划过浮雕、碰一下品牌字就能看到效果；宝箱可以拉「一直显示」直接看。"),
+    (".tn-status { width: 100%;", ".tn-btns { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 2px; }\n@media (max-width: 820px) { .tn, .tn-pill { display: none !important; } }\n.tn-status { width: 100%;"),
+]:
+    assert panel.count(a) == 1, a[:60]
+    panel = panel.replace(a, b)
+src += '\n' + panel + '\n' + (root / 'tools/chest_editor.html').read_text()
 (S / 'choose.html').write_text(src)
 head = '<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body>'
 (S / 'choose_preview.html').write_text(head + src + '</body></html>')

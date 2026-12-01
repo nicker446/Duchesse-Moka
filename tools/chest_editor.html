@@ -1,0 +1,208 @@
+<!-- ===== the chest editor (落合 2026-12-01: "抠图就是可以画可以擦的那个界面，我也要亲自地去抠一下") =====
+     A full-screen view of the main relief at full resolution with the chest's outline laid over it in red. Paint adds to the
+     chest, erase takes away; the page's chest material follows every stroke. Saved to the artifact (asset + db chest/mask)
+     and loaded the next time the page opens. Opened from the tuning panel's chest group. Desktop only. -->
+<style>
+.ce { position: fixed; inset: 0; z-index: 60; background: #d9d3cb; }
+.ce[hidden] { display: none; }
+.ce canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: none; touch-action: none; }
+.ce.pan canvas { cursor: grab; }
+.ce-bar {
+  position: absolute; z-index: 2; left: 14px; top: 14px; width: 250px; padding: 12px 14px; border-radius: 14px;
+  background: rgba(28,24,20,.9); color: #f2ece2; font: 13px/1.35 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  box-shadow: 0 8px 30px rgba(0,0,0,.25); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+.ce-bar b { font-size: 14px; }
+.ce-bar p { margin: 6px 0; color: #c8bdac; font-size: 12px; }
+.ce-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+.ce-bar button {
+  font: inherit; color: inherit; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16);
+  border-radius: 8px; padding: 6px 10px; cursor: pointer;
+}
+.ce-bar button:hover { background: rgba(255,255,255,.16); }
+.ce-bar button[aria-pressed="true"] { background: #c9a25a; border-color: #c9a25a; color: #1c1712; font-weight: 600; }
+.ce-bar button.ce-primary { background: #c9a25a; border-color: #c9a25a; color: #1c1712; font-weight: 600; }
+.ce-bar button:disabled { opacity: .4; cursor: default; }
+.ce-bar label { display: grid; grid-template-columns: 40px 1fr 48px; align-items: center; gap: 6px; margin: 8px 0; color: #d8cdbb; }
+.ce-bar input[type=range] { width: 100%; accent-color: #c9a25a; }
+.ce-v { text-align: right; color: #b9ad9b; font-variant-numeric: tabular-nums; font-size: 12px; }
+#ceStatus { display: block; min-height: 1.2em; color: #e7c873; font-size: 12px; margin-top: 4px; }
+.ce-ring { position: fixed; z-index: 61; pointer-events: none; border-radius: 50%; border: 1.5px solid rgba(220, 50, 40, .95); box-shadow: 0 0 0 1px rgba(255,255,255,.7); }
+.ce-ring.erase { border-style: dashed; border-color: rgba(40, 30, 20, .9); }
+.ce-ring[hidden] { display: none; }
+@media (max-width: 820px) { .ce, .ce-ring { display: none !important; } }
+</style>
+<div class="ce" id="ce" hidden aria-label="抠箱子">
+  <canvas id="ceCv"></canvas>
+  <div class="ce-bar">
+    <b>抠箱子</b>
+    <p>红色是现在算作宝箱的地方。「画」把地方加进宝箱，「擦」去掉。豆子不用管，它们一直用自己的金色。</p>
+    <div class="ce-row"><button data-ce-tool="paint" aria-pressed="true">画</button><button data-ce-tool="erase" aria-pressed="false">擦</button><button id="ceTint" aria-pressed="true" title="按 T 切换">红色范围</button></div>
+    <label>笔刷 <input type="range" id="ceSize" min="0" max="100" value="55"> <span class="ce-v" id="ceSizeV"></span></label>
+    <p>键盘 [ 和 ] 改笔刷大小，⌘Z 撤销，T 显示 / 隐藏红色。</p>
+    <div class="ce-row"><button id="ceUndo">撤销</button><button id="ceReset">恢复最初</button><button id="ceClear">全部清空</button></div>
+    <div class="ce-row"><button id="ceOut">缩小 −</button><button id="ceIn">放大 +</button><button id="ceFit">看全箱子</button></div>
+    <p>双指捏合或 ⌘/Ctrl + 滚轮缩放；滚轮或双指滑动移动画面；按住空格拖动也可以移动。</p>
+    <div class="ce-row"><button id="ceSave" class="ce-primary">保存</button><button id="ceDone">完成，回到页面</button></div>
+    <span id="ceStatus" role="status"></span>
+  </div>
+</div>
+<div class="ce-ring" id="ceRing" hidden></div>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const ce = $('ce'), cv = $('ceCv'), ctx = cv.getContext('2d'), ring = $('ceRing');
+  const status = t => { $('ceStatus').textContent = t; };
+  let C = null, mctx = null, open = false, tool = 'paint', size = 16, stroke = null, undo = [], changed = false, tintOn = true;
+  let zs = 1, zx = 0, zy = 0, queued = false, panning = null, spaceDown = false;
+  const baseIm = new Image(); baseIm.src = 'base.jpg'; baseIm.onload = () => draw();
+  const tint = document.createElement('canvas'), tc = tint.getContext('2d');
+
+  function retint() {
+    tint.width = C.W; tint.height = C.H;
+    tc.globalCompositeOperation = 'source-over'; tc.clearRect(0, 0, C.W, C.H); tc.drawImage(C.cv, 0, 0);
+    tc.globalCompositeOperation = 'source-in'; tc.fillStyle = 'rgb(225, 40, 30)'; tc.fillRect(0, 0, C.W, C.H);
+    tc.globalCompositeOperation = 'source-over';
+  }
+  function draw() {
+    if (!open || queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      const dpr = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight;
+      if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#d9d3cb'; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.setTransform(dpr * zs, 0, 0, dpr * zs, -zx * zs * dpr, -zy * zs * dpr);
+      ctx.imageSmoothingEnabled = zs < 6;                              // very close: the picture's own pixels
+      if (baseIm.complete) ctx.drawImage(baseIm, 0, 0, C.W, C.H, 0, 0, C.W, C.H);
+      if (tintOn) { ctx.globalAlpha = 0.45; ctx.drawImage(tint, 0, 0); ctx.globalAlpha = 1; }
+    });
+  }
+  // the chest fills the view: its box in the relief is about x 260-900, y 400-1140
+  function fit() { const w = innerWidth, h = innerHeight, bw = 700, bh = 800; zs = Math.min(w / bw, h / bh) * 0.92; zx = 580 - w / zs / 2; zy = 770 - h / zs / 2; draw(); }
+  function zoom(f, sx, sy) { const px = sx / zs + zx, py = sy / zs + zy; zs = Math.min(Math.max(zs * f, 0.2), 16); zx = px - sx / zs; zy = py - sy / zs; draw(); }
+
+  const sizeOf = v => 0.5 * Math.pow(160, v / 100);              // half a pixel to 80 px radius, fine steps at the small end
+  const setSize = v => { v = Math.min(Math.max(v, 0), 100); $('ceSize').value = v; size = sizeOf(v); $('ceSizeV').textContent = (size * 2 < 10 ? (size * 2).toFixed(1) : Math.round(size * 2)) + ' px'; };
+  $('ceSize').addEventListener('input', e => setSize(+e.target.value));
+  setSize(55);
+  function dab(x, y) {
+    const rr = size + 0.5, inner = Math.max(0, (size - 0.5) / rr);
+    const g = mctx.createRadialGradient(x, y, 0, x, y, rr);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(inner, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    mctx.globalCompositeOperation = tool === 'erase' ? 'destination-out' : 'source-over';
+    mctx.fillStyle = g; mctx.beginPath(); mctx.arc(x, y, rr, 0, Math.PI * 2); mctx.fill();
+    mctx.globalCompositeOperation = 'source-over';
+  }
+  function snapshot() {
+    const c = document.createElement('canvas'); c.width = C.W; c.height = C.H; c.getContext('2d').drawImage(C.cv, 0, 0);
+    undo.push(c); if (undo.length > 20) undo.shift();
+  }
+  function after(final) {
+    retint(); draw();
+    if (final) { C.changed(); changed = true; status('有改动，记得保存'); }
+  }
+  const pt = e => [e.clientX / zs + zx, e.clientY / zs + zy];
+  cv.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (e.ctrlKey || e.metaKey) zoom(Math.min(Math.max(Math.exp(-e.deltaY * 0.01), 0.8), 1.25), e.clientX, e.clientY);
+    else { zx += e.deltaX / zs; zy += e.deltaY / zs; draw(); }
+  }, { passive: false });
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('pointerdown', e => {
+    cv.setPointerCapture(e.pointerId);
+    if (spaceDown || e.button === 1 || e.button === 2) { panning = [e.clientX, e.clientY, zx, zy]; return; }
+    if (e.button !== 0) return;
+    snapshot();
+    const [x, y] = pt(e); stroke = [x, y]; dab(x, y); after(false);
+  });
+  cv.addEventListener('pointermove', e => {
+    if (panning) { zx = panning[2] - (e.clientX - panning[0]) / zs; zy = panning[3] - (e.clientY - panning[1]) / zs; draw(); return; }
+    const d = Math.max(size * 2 * zs, 6);
+    ring.hidden = spaceDown; ring.style.width = ring.style.height = d + 'px';
+    ring.style.left = (e.clientX - d / 2) + 'px'; ring.style.top = (e.clientY - d / 2) + 'px';
+    ring.classList.toggle('erase', tool === 'erase');
+    if (!stroke) return;
+    const [x, y] = pt(e), [x0, y0] = stroke, n = Math.max(1, Math.ceil(Math.hypot(x - x0, y - y0) / Math.max(size * 0.25, 0.2)));
+    for (let i = 1; i <= n; i++) dab(x0 + (x - x0) * i / n, y0 + (y - y0) * i / n);
+    stroke = [x, y]; after(false);
+  });
+  const end = () => { panning = null; if (stroke) { stroke = null; after(true); } };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('pointerleave', () => { ring.hidden = true; });
+
+  ce.querySelectorAll('[data-ce-tool]').forEach(b => b.addEventListener('click', () => {
+    tool = b.dataset.ceTool; ce.querySelectorAll('[data-ce-tool]').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+  }));
+  const toggleTint = () => { tintOn = !tintOn; $('ceTint').setAttribute('aria-pressed', tintOn ? 'true' : 'false'); draw(); };
+  $('ceTint').addEventListener('click', toggleTint);
+  $('ceIn').addEventListener('click', () => zoom(1.5, innerWidth / 2, innerHeight / 2));
+  $('ceOut').addEventListener('click', () => zoom(1 / 1.5, innerWidth / 2, innerHeight / 2));
+  $('ceFit').addEventListener('click', fit);
+  $('ceUndo').addEventListener('click', () => { const c = undo.pop(); if (!c) return; mctx.clearRect(0, 0, C.W, C.H); mctx.drawImage(c, 0, 0); after(true); status('撤销了一步'); });
+  $('ceReset').addEventListener('click', async () => { snapshot(); await C.reset(); after(true); status('已恢复成最初的范围（还没保存）'); });
+  $('ceClear').addEventListener('click', () => { snapshot(); mctx.clearRect(0, 0, C.W, C.H); after(true); status('已全部清空（还没保存）'); });
+  addEventListener('resize', () => draw());
+  addEventListener('keydown', e => {
+    if (!open) return;
+    if (e.target.closest && e.target.closest('input')) return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $('ceUndo').click(); return; }
+    if (e.metaKey || e.ctrlKey) return;
+    if (e.code === 'Space') { spaceDown = true; ce.classList.add('pan'); e.preventDefault(); }
+    else if (e.key === '[') setSize(+$('ceSize').value - 4);
+    else if (e.key === ']') setSize(+$('ceSize').value + 4);
+    else if (e.key.toLowerCase() === 't') toggleTint();
+    e.stopPropagation();
+  }, true);
+  addEventListener('keyup', e => { if (e.code === 'Space') { spaceDown = false; ce.classList.remove('pan'); } });
+
+  // saving: the outline goes to the artifact's own storage (a picture, and where it is in db chest/mask)
+  const use = name => (window.claude && window.claude.use) ? window.claude.use(name).catch(() => null) : Promise.resolve(null);
+  $('ceSave').addEventListener('click', async () => {
+    const [assets, db] = await Promise.all([use('assets'), use('db')]);
+    if (!assets || !db) { status('这里不能保存（需要在 claude.ai 里打开）'); return; }
+    $('ceSave').disabled = true; status('保存中…');
+    try {
+      const blob = await new Promise(res => C.cv.toBlob(res, 'image/png'));
+      const up = await assets.upload(blob);
+      const old = await db.doc('chest/mask').get();
+      await db.doc('chest/mask').set({ asset: up.id, savedAt: new Date().toISOString(), w: C.W, h: C.H });
+      const prev = old && old.exists ? old.data() : null;
+      if (prev && prev.asset && prev.asset !== up.id) assets.delete(prev.asset).catch(() => {});
+      changed = false;
+      status('已保存 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) + '，告诉 Claude 同步');
+    } catch (err) { status(err && err.code === 'rate_limited' ? '保存太频繁，稍等再试' : '保存失败，请再试一次'); }
+    finally { $('ceSave').disabled = false; }
+  });
+  function close() { open = false; ce.hidden = true; ring.hidden = true; if (changed) { const t = document.getElementById('tnStatus'); if (t) t.textContent = '抠图有改动还没保存（在抠箱子里点保存）'; } }
+  $('ceDone').addEventListener('click', close);
+  addEventListener('beforeunload', e => { if (changed) { e.preventDefault(); e.returnValue = ''; } });
+
+  window.DM_CHEST_EDIT = {
+    open() {
+      if (!C) return;
+      open = true; ce.hidden = false; retint(); fit();
+      if (!$('ceStatus').textContent) status('从这里开始画或擦');
+    },
+    close,
+  };
+  // wait for the page's chest, then load the saved outline, if any
+  (async () => {
+    await new Promise(res => { const t = setInterval(() => { if (window.DM_CHEST) { clearInterval(t); res(); } }, 50); });
+    C = window.DM_CHEST; mctx = C.cv.getContext('2d');
+    await C.ready;
+    if (window.DM_PHONE) return;
+    const db = await use('db');
+    if (!db) return;
+    try {
+      const snap = await Promise.race([db.doc('chest/mask').get(), new Promise((_, r) => setTimeout(() => r('timeout'), 10000))]);
+      const v = snap && snap.exists ? snap.data() : null;
+      if (v && v.asset) {
+        const im = new Image();
+        im.onload = () => { mctx.clearRect(0, 0, C.W, C.H); mctx.drawImage(im, 0, 0); C.changed(); if (open) after(false); status('已载入上次保存的抠图'); };
+        im.src = '/_blob/' + v.asset;
+      }
+    } catch (e) { /* nothing saved yet */ }
+  })();
+})();
+</script>
