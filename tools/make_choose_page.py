@@ -351,7 +351,7 @@ PANEL = r'''      vec3 base = texture2D(uBase, vUv).rgb;
           float pk[4];
           for (int i = 0; i < 4; i++) {
             vec3 ob = uObj[i];
-            pk[i] = ob.z < 0.0 ? 0.0 : clamp((ob.z - length((vUv - ob.xy) * arI) * 2.5) / 2.7, 0.0, 1.0);   // a little quicker than by hand
+            pk[i] = ob.z < 0.0 ? 0.0 : clamp((ob.z - length((vUv - ob.xy) * arI) * 2.0) / 2.2, 0.0, 1.0);   // 落合 2026-12-01: quicker again
           }
           float pl = om.r * pk[0] + om.g * pk[1] + om.b * pk[2] + bgw * pk[3];
           introP = pl;
@@ -754,7 +754,8 @@ SEQ = r'''
     mainMat.uniforms.uIntroOn.value = 1;
     lockScroll(true); dirty = true;
   }
-  INTRO.click = () => { if (INTRO.stage === 'waiting') { INTRO.stage = 'flying'; INTRO.flyAtWall = performance.now(); dirty = true; } };
+  // 落合 2026-12-01: the page can be scrolled as soon as the crest is clicked; the opening carries on as it rises
+  INTRO.click = () => { if (INTRO.stage === 'waiting') { INTRO.stage = 'flying'; INTRO.flyAtWall = performance.now(); lockScroll(false); dirty = true; } };
   // which object is under a point: from the same map, read once at a quarter size
   let objMap = null;
   if (!MOBILE) {
@@ -793,12 +794,12 @@ SEQ = r'''
     // the arch from the crest outwards
     const since = (performance.now() - INTRO.flyAtWall) / 1000;
     if (INTRO.stage === 'flying' || INTRO.stage === 'rubbing') {
-      if (since > 1.2) wake(1, 583 / @W@, 1 - 470 / @H@);              // the chest, from the middle of its lid
-      if (since > 1.5) { wake(0, 330 / @W@, 1 - 560 / @H@); wake(2, 830 / @W@, 1 - 470 / @H@); }   // knight, goddess
-      if (since > 1.9) { wake(3, 0.5, 1 - 250 / @H@); INTRO.stage = 'finishing'; INTRO.allAt = clockT; }
+      if (since > 0.9) wake(1, 583 / @W@, 1 - 470 / @H@);              // the chest, from the middle of its lid
+      if (since > 1.15) { wake(0, 330 / @W@, 1 - 560 / @H@); wake(2, 830 / @W@, 1 - 470 / @H@); }   // knight, goddess
+      if (since > 1.45) { wake(3, 0.5, 1 - 250 / @H@); INTRO.stage = 'finishing'; INTRO.allAt = clockT; }
     }
     for (let i = 0; i < 4; i++) U.uObj.value[i].z = objStart[i] < 0 ? -1 : clockT - objStart[i];
-    if (INTRO.stage === 'finishing' && clockT - INTRO.allAt > 4.4 && objStart.every(t => t >= 0 && clockT - t > 3.9)) {
+    if (INTRO.stage === 'finishing' && clockT - INTRO.allAt > 3.6 && objStart.every(t => t >= 0 && clockT - t > 3.3)) {
       INTRO.stage = 'done'; U.uIntroOn.value = 0; lockScroll(false);
     }
     return true;
