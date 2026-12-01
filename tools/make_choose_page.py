@@ -1248,7 +1248,7 @@ sub('''      // the gold that follows the reader down the page; below the main f
     '''      // the chest (not the beans in it, which keep their gold)
       float rowC = (1.0 - vUv.y) * uWH.y;
       float cw = rowC < 1320.0 ? texture2D(uChestMap, vec2(vUv.x, 1.0 - rowC / 1320.0)).a : 0.0;
-      cw *= 1.0 - bean;
+      cw *= (1.0 - bean) * introP;   // and only once the chest has risen: in the opening the sheet is still blank
       // the gold that follows the reader down the page; below the main frame it goes where 落合 paints it''')
 sub('''      n = normalize(vec3(n.xy * uBump, n.z));''', '''      n = normalize(vec3(n.xy * mix(uBump, uChestBump, cw), n.z));''')
 sub('''      vec3 col = mix(base, lit, reveal) + panelAdd + introAdd;''', '''      vec3 col = mix(base, lit, reveal) + panelAdd + introAdd;

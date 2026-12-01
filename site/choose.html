@@ -396,7 +396,7 @@ body.painting .relief { cursor: none !important; }
       // the chest (not the beans in it, which keep their gold)
       float rowC = (1.0 - vUv.y) * uWH.y;
       float cw = rowC < 1320.0 ? texture2D(uChestMap, vec2(vUv.x, 1.0 - rowC / 1320.0)).a : 0.0;
-      cw *= 1.0 - bean;
+      cw *= (1.0 - bean) * introP;   // and only once the chest has risen: in the opening the sheet is still blank
       // the gold that follows the reader down the page; below the main frame it goes where 落合 paints it
       float goldOn = 0.0, goldFront = 0.0, lowerG = 0.0, wetLiq = 0.0;
       vec2 wetTilt = vec2(0.0);
