@@ -3,33 +3,150 @@
 <title>Duchesse Moka · 电脑版（手机看）</title>
 <style>
   html, body { margin: 0; height: 100%; background: #1d1b18; overflow: hidden; }
+  body { font: 14px/1.45 -apple-system, "PingFang SC", sans-serif; color: #e9e1d4; -webkit-text-size-adjust: 100%; }
   #stage { position: fixed; left: 0; top: 0; transform-origin: 0 0; box-shadow: 0 0 40px rgba(0,0,0,.5); }
   #stage iframe { display: block; width: 100%; height: 100%; border: 0; background: #efe9df; }
-  #hint { position: fixed; left: 0; right: 0; bottom: max(18px, env(safe-area-inset-bottom)); text-align: center;
-          font: 14px/1.5 -apple-system, "PingFang SC", sans-serif; color: #cfc6b8; letter-spacing: .04em; pointer-events: none; }
-  #hint[hidden] { display: none; }
+  #hint { position: fixed; left: 0; right: 0; text-align: center; font-size: 12px; color: #8f8778; letter-spacing: .04em; pointer-events: none; }
+  #hint[hidden], #panel[hidden], #tog[hidden] { display: none; }
+
+  /* the gold panel: in the free space under the picture (portrait), or a drawer from the right (landscape) */
+  #panel { position: fixed; left: 12px; right: 12px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+           background: #26231f; border: 1px solid #3a352d; border-radius: 14px; padding: 12px 14px 14px; box-sizing: border-box; }
+  body.land #panel { left: auto; right: 10px; top: 10px; bottom: 10px; width: 300px; background: rgba(32,29,25,.94); }
+  #panel h2 { margin: 0 0 2px; font-size: 15px; font-weight: 600; color: #e7c873; letter-spacing: .06em; display: flex; justify-content: space-between; align-items: center; }
+  #panel h3 { margin: 14px 0 4px; font-size: 12px; font-weight: 500; color: #9b927f; letter-spacing: .12em; }
+  .btns { display: flex; gap: 8px; margin: 10px 0 2px; flex-wrap: wrap; }
+  button { font: inherit; font-size: 13px; color: #1d1b18; background: #e0bd62; border: 0; border-radius: 999px; padding: 7px 13px; }
+  button.ghost { background: transparent; color: #e7d8b6; border: 1px solid #5a5244; }
+  button:active { transform: scale(.97); }
+  .row { padding: 6px 0 4px; border-top: 1px solid #332f29; }
+  .row:first-of-type { border-top: 0; }
+  .lab { display: flex; justify-content: space-between; gap: 10px; }
+  .lab b { font-weight: 500; }
+  .lab span { color: #e7c873; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tip { font-size: 11.5px; color: #8f8778; margin-top: 1px; }
+  input[type=range] { width: 100%; margin: 6px 0 2px; accent-color: #d9b45a; height: 26px; }
+  #out { width: 100%; box-sizing: border-box; margin-top: 8px; font: 12px/1.4 ui-monospace, Menlo, monospace; color: #e9e1d4; background: #1b1915; border: 1px solid #3a352d; border-radius: 8px; padding: 8px; }
+  #out[hidden] { display: none; }
+  #tog { position: fixed; right: 10px; top: 10px; z-index: 3; background: rgba(30,27,23,.85); color: #e7c873; border: 1px solid #5a5244; }
+  #close { padding: 3px 10px; font-size: 12px; }
 </style>
 <div id="stage"><iframe id="f" src="desktop.html" title="Duchesse Moka 电脑版"></iframe></div>
-<div id="hint" hidden>横过来看，画面更大 ⟲<br>手指按住拖动 = 鼠标移动</div>
+<div id="hint" hidden>横过来看画面更大 · 手指按住拖动 = 鼠标移动</div>
+<button id="tog" hidden>金色调节</button>
+
+<div id="panel">
+  <h2>金色动画调节 <button id="close" class="ghost" hidden>收起</button></h2>
+  <div class="tip">拖动滑块立刻生效。按“再放一次金色”可以看改完的效果；调好的数值会记在这台手机上。</div>
+  <div class="btns">
+    <button id="replay">再放一次金色</button>
+    <button id="reset" class="ghost">恢复默认</button>
+    <button id="copy" class="ghost">复制参数发给 Claude</button>
+  </div>
+  <textarea id="out" rows="4" readonly hidden></textarea>
+  <h3>速度</h3>
+  <div id="speed"></div>
+  <h3>样子</h3>
+  <div id="look"></div>
+</div>
+
 <script>
-// Shows the desktop page on a phone: the page runs in a frame as wide as a desktop window and is scaled down to the screen.
-// Landscape: 900 px tall, as wide as the screen's shape asks (at least 1280), filling the screen.
-// Portrait: a 1440 × 900 window, fitted to the width, with a hint to turn the phone.
+// The desktop page on a phone, scaled down to the screen, plus a panel to set how the gold comes in (落合 2026-12-01).
+//   portrait: the picture near the top, the panel in the space below it
+//   landscape: the picture fills the screen; "金色调节" opens the panel as a drawer
 (() => {
-  const st = document.getElementById('stage'), hint = document.getElementById('hint');
-  let last = '';
+  const st = document.getElementById('stage'), hint = document.getElementById('hint'), panel = document.getElementById('panel');
+  const tog = document.getElementById('tog'), closeB = document.getElementById('close'), frame = document.getElementById('f');
+  const TOP = 96;                                    // keep clear of the viewer's own buttons at the top
+  let drawer = false;
   function fit() {
-    const W = innerWidth, H = innerHeight;
-    let vw, vh, s;
-    if (W > H) { vh = 900; vw = Math.max(1280, Math.round(900 * W / H)); s = Math.min(W / vw, H / vh); }
-    else { vw = 1440; vh = 900; s = W / vw; }
-    const key = [vw, vh, s.toFixed(4)].join();
-    if (key === last) return; last = key;
+    const W = innerWidth, H = innerHeight, land = W > H;
+    document.body.classList.toggle('land', land);
+    let vw, vh, s, x, y;
+    if (land) { vh = 900; vw = Math.max(1280, Math.round(900 * W / H)); s = Math.min(W / vw, H / vh); x = (W - vw * s) / 2; y = (H - vh * s) / 2; }
+    else { vw = 1440; vh = 900; s = W / vw; x = 0; y = TOP; }
     st.style.width = vw + 'px'; st.style.height = vh + 'px';
-    const x = (W - vw * s) / 2, y = W > H ? (H - vh * s) / 2 : Math.max(0, (H - vh * s) / 2 - 40);
     st.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
-    hint.hidden = W > H;
+    if (land) {
+      hint.hidden = true; tog.hidden = drawer; panel.hidden = !drawer; closeB.hidden = false;
+      panel.style.top = panel.style.bottom = '';
+    } else {
+      const below = y + vh * s;
+      hint.hidden = false; hint.style.top = (below + 6) + 'px';
+      tog.hidden = true; panel.hidden = false; closeB.hidden = true;
+      panel.style.top = (below + 28) + 'px'; panel.style.bottom = 'max(10px, env(safe-area-inset-bottom))';
+    }
   }
   fit(); addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 300));
+  tog.onclick = () => { drawer = true; fit(); };
+  closeB.onclick = () => { drawer = false; fit(); };
+
+  // ---------- the settings ----------
+  const SPEC = [
+    ['speed', 'fill', '长满用时', '秒', 1, 15, 0.5, '豆子、光环等一站的金色，从开始到完全长满要多久'],
+    ['speed', 'panel', '卡片的金色铺开用时', '秒', 1, 15, 0.5, '下面四张卡片里，金色从落点铺到整张卡片要多久'],
+    ['speed', 'drain', '褪去用时', '秒', 0.5, 10, 0.5, '往回滚动或离开时，金色退掉要多久'],
+    ['speed', 'startAt', '卡片升到哪里开始出金', '', 0.3, 1.0, 0.05, '卡片中间升到屏幕高度的这个位置才开始（1 = 一露出底边就开始，0.3 = 快到顶部才开始）'],
+    ['look', 'spread', '从一点扩散的程度', '', 0, 0.9, 0.02, '0 = 所有地方同时变金；越大越像墨从落点一圈圈晕开'],
+    ['look', 'height', '高处先上金的程度', '', 0, 1, 0.02, '0 = 高低一起；1 = 凸起的地方明显先变金，低处最后'],
+    ['look', 'wander', '边缘不规则程度', '', 0, 0.4, 0.01, '扩散前沿的弯曲和起伏，越大越像墨水的毛边'],
+    ['look', 'bleed', '前面那层淡金晕染', '', 0, 0.8, 0.02, '实金前面那层淡淡的金色有多浓，0 = 没有'],
+    ['look', 'glow', '正在长的边缘亮光', '', 0, 5, 0.1, '金色正在长出来的那圈边缘有多亮'],
+  ];
+  const KEY = 'dm_goldcfg_v1';
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { saved = {}; }
+  const fmt = (v, step) => step < 0.1 ? v.toFixed(2) : v.toFixed(1);
+  const inputs = {};
+  const win = () => { try { return frame.contentWindow; } catch (e) { return null; } };
+  function push(k, v) {
+    const w = win(); if (!w || !w.DM_GOLDCFG) return;
+    w.DM_GOLDCFG[k] = v; if (w.DM_GOLD && w.DM_GOLD.poke) w.DM_GOLD.poke();
+  }
+  function store() { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {} }
+  for (const [grp, k, label, unit, min, max, step, tip] of SPEC) {
+    const row = document.createElement('div'); row.className = 'row';
+    row.innerHTML = `<div class="lab"><b></b><span></span></div><input type="range"><div class="tip"></div>`;
+    row.querySelector('b').textContent = label; row.querySelector('.tip').textContent = tip;
+    const inp = row.querySelector('input'), val = row.querySelector('span');
+    Object.assign(inp, { min, max, step });
+    const show = () => { val.textContent = fmt(+inp.value, step) + (unit ? ' ' + unit : ''); };
+    inp.addEventListener('input', () => { show(); saved[k] = +inp.value; push(k, +inp.value); store(); });
+    inputs[k] = { inp, show };
+    document.getElementById(grp).appendChild(row);
+  }
+  function fill() {
+    const w = win(), d = (w && w.DM_GOLD && w.DM_GOLD.defaults) || {};
+    for (const [, k] of SPEC) {
+      const v = k in saved ? saved[k] : d[k];
+      if (v === undefined) continue;
+      inputs[k].inp.value = v; inputs[k].show();
+      if (k in saved) push(k, v);
+    }
+  }
+  // the page inside sets its settings up as it starts; wait for it
+  function whenReady(fn, n = 0) {
+    const w = win();
+    if (w && w.DM_GOLDCFG && w.DM_GOLD && w.DM_GOLD.defaults) fn(); else if (n < 200) setTimeout(() => whenReady(fn, n + 1), 100);
+  }
+  frame.addEventListener('load', () => whenReady(fill));
+  whenReady(fill);
+
+  document.getElementById('replay').onclick = () => { const w = win(); if (w && w.DM_GOLD && w.DM_GOLD.replay) w.DM_GOLD.replay(); };
+  document.getElementById('reset').onclick = () => {
+    saved = {}; store();
+    const w = win(), d = (w && w.DM_GOLD && w.DM_GOLD.defaults) || {};
+    for (const [, k] of SPEC) if (k in d) { inputs[k].inp.value = d[k]; inputs[k].show(); push(k, d[k]); }
+  };
+  document.getElementById('copy').onclick = async () => {
+    const vals = {}; for (const [, k] of SPEC) vals[k] = +inputs[k].inp.value;
+    const text = '金色动画参数 ' + JSON.stringify(vals);
+    const out = document.getElementById('out'); out.hidden = false; out.value = text;
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {}
+    if (!ok) { out.focus(); out.select(); }
+    document.getElementById('copy').textContent = ok ? '已复制 ✓' : '长按下面文字复制';
+    setTimeout(() => { document.getElementById('copy').textContent = '复制参数发给 Claude'; }, 2500);
+  };
 })();
 </script>
