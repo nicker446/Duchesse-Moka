@@ -177,8 +177,7 @@ body.painting .relief { cursor: none !important; }
     light: 0.41, spec: 1.0, ambient: 0.1, bump: 1.73,
     // colours of the metal under the plaster (figures and chest), and of the coffee beans
     bronzeDeep: '#545454', bronze: '#d1d1d1', bronzeHigh: '#fcfcfc',
-    chestDeep: '#545454', chestMid: '#d1d1d1', chestHigh: '#fcfcfc', chestMetal: 0.7, chestLight: 0.41, chestSpec: 1.0,
-    chestAmbient: 0.1, chestBump: 1.73, chestGloss: 10, chestShow: 0,
+    chestBright: 1.04, chestShade: 0.6, chestSheen: '#fff4e2', chestSpec: 0.3, chestGloss: 24, chestIdle: 0.3, chestBump: 1.0,
     beanDeep: '#220e02', beanMid: '#8f5b24', beanHigh: '#e5b35d', beanMetal: 0.88, beanGold: 0.57,
   };
   const params = { ...DEFAULTS };
@@ -265,8 +264,8 @@ body.painting .relief { cursor: none !important; }
     uniform vec3 uPlaster, uBronze, uDeepC, uHighC, uBeanDeep, uBeanMid, uBeanHigh;
     uniform float uBeanMetal, uBeanGold;
     uniform sampler2D uChestMap;   // the chest (alpha), rows 0-1320 of the relief
-    uniform vec3 uChestDeep, uChestMid, uChestHigh;
-    uniform float uChestMetal, uChestLight, uChestSpec, uChestAmbient, uChestBump, uChestGloss, uChestShow;
+    uniform vec3 uChestSheenC;
+    uniform float uChestBright, uChestShade, uChestSpec, uChestGloss, uChestIdle, uChestBump;
     ${noise}
     void main(){
       vec2 ar = vec2(uAspect, 1.0);
@@ -394,12 +393,10 @@ body.painting .relief { cursor: none !important; }
       float maskV = mk.r;
       float bean = smoothstep(0.25, 0.75, mk.g);              // coffee beans: antique gold leaning to bronze
       float reveal = max(trail, rip) * maskV * (1.0 - bean) * introP;   // the pointer no longer gilds the beans; in the opening, the hover light on what has risen
-      // the chest: its own material (not the beans in it, which keep theirs); "一直显示" shows it without the pointer
+      // the chest (not the beans in it, which keep their gold)
       float rowC = (1.0 - vUv.y) * uWH.y;
       float cw = rowC < 1320.0 ? texture2D(uChestMap, vec2(vUv.x, 1.0 - rowC / 1320.0)).a : 0.0;
       cw *= 1.0 - bean;
-      reveal = max(reveal, cw * uChestShow * introP);
-      float kL = mix(uLight, uChestLight, cw), kS = mix(uSpec, uChestSpec, cw), kM = mix(uMetallic, uChestMetal, cw);
       // the gold that follows the reader down the page; below the main frame it goes where 落合 paints it
       float goldOn = 0.0, goldFront = 0.0, lowerG = 0.0, wetLiq = 0.0;
       vec2 wetTilt = vec2(0.0);
@@ -481,9 +478,6 @@ body.painting .relief { cursor: none !important; }
       cDeep = mix(cDeep, uBeanDeep + uAmbient * 0.25, bean);
       cMid  = mix(cMid,  uBeanMid, bean);
       cHigh = mix(cHigh, uBeanHigh, bean);
-      cDeep = mix(cDeep, uChestDeep + uChestAmbient * 0.35, cw);
-      cMid  = mix(cMid,  uChestMid, cw);
-      cHigh = mix(cHigh, uChestHigh, cw);
       t = mix(t, pow(clamp((lum - uBeanGold) / 0.36, 0.0, 1.0), 1.6), bean);   // more of each bean lands on gold
       vec3 ramp = t < 0.5 ? mix(cDeep, cMid, t / 0.5) : mix(cMid, cHigh, (t - 0.5) / 0.5);
 
@@ -496,24 +490,33 @@ body.painting .relief { cursor: none !important; }
       // when the pointer sits over the middle of the open lid, the lamp is turned down a little
       vec2 lidD = (uCursor - vec2(0.514, 0.7769)) / vec2(0.1863, 0.0427);
       float lidDim = 1.0 - 0.4 * (1.0 - smoothstep(0.5, 1.2, length(lidD)));
-      vec3 sheen = mix(cMid, cHigh, 0.65) * pow(nh, mix(10.0, uChestGloss, cw)) * kL * 0.85 * (0.35 + 0.65 * lamp) * lidDim;
-      vec3 glint = vec3(1.0, 0.96, 0.88) * pow(nh, 70.0) * kS * 0.8 * lamp * lidDim;
+      vec3 sheen = mix(cMid, cHigh, 0.65) * pow(nh, 10.0) * uLight * 0.85 * (0.35 + 0.65 * lamp) * lidDim;
+      vec3 glint = vec3(1.0, 0.96, 0.88) * pow(nh, 70.0) * uSpec * 0.8 * lamp * lidDim;
       // carved edges that face the pointer catch a thin line of light; it slides as the pointer moves
       vec2 tilt = n.xy / max(length(n.xy), 1e-3);
       float toward = dot(tilt, normalize(toLight + 1e-4)) * smoothstep(0.12, 0.5, length(n.xy));
-      vec3 catchlight = cHigh * smoothstep(0.35, 0.85, toward) * 0.3 * kL * lamp * lidDim;
+      vec3 catchlight = cHigh * smoothstep(0.35, 0.85, toward) * 0.3 * uLight * lamp * lidDim;
 
-      vec3 metal = ramp * (0.56 + 0.36 * wrap * kL * atten)
+      vec3 metal = ramp * (0.56 + 0.36 * wrap * uLight * atten)
                  + cHigh * box * 0.1
                  - ramp * under * 0.2
                  + sheen + glint + catchlight
                  + cHigh * front * 0.22 * maskV                  // the wave front catches a bright edge
                  - ramp * 0.4 * goldFront;                        // running gold: a shade deeper, wet
-      vec3 matte = base * (0.85 + wrap * kL * 0.25 * atten);
-      vec3 lit = mix(matte, metal, mix(kM, max(kM, uBeanMetal), bean));
+      vec3 matte = base * (0.85 + wrap * uLight * 0.25 * atten);
+      vec3 lit = mix(matte, metal, mix(uMetallic, max(uMetallic, uBeanMetal), bean));
       lit = (1.0 - exp(-lit * 1.6)) / (1.0 - exp(-1.6));    // highlights roll off instead of clipping
 
       vec3 col = mix(base, lit, reveal) + panelAdd + introAdd;
+      if (cw > 0.002) {
+        // the chest: plaster a touch brighter, a soft gloss where the pointer's light falls; more of it where it has passed
+        float hov = max(trail, rip) * introP;
+        float nhC = max(dot(n, normalize(normalize(vec3(toLight, 0.55)) + V)), 0.0);
+        float gl = pow(nhC, uChestGloss) * uChestSpec * (0.2 + 0.8 * lamp) * mix(uChestIdle, 1.0, hov);
+        vec3 pc = base * uChestBright * (1.0 + uChestShade * 0.22 * (wrap - 0.55) * lamp);
+        pc += uChestSheenC * gl * (1.0 - 0.6 * smoothstep(0.75, 1.0, dot(pc, vec3(0.333))));   // a sheen, never a white blot
+        col = mix(col, pc + panelAdd + introAdd, cw);
+      }
       if (uGoldOn > 0.0 && uSimOn > 0.5) {                                // a faint warm haze off running gold, drifting like smoke
         float hz = texture2D(uGoldSim, vUv).b * (0.5 + 0.9 * (0.5 + 0.5 * fbm(vUv * ar * 24.0 + vec2(uTime * 0.03, -uTime * 0.06))));
         col = mix(col, col * vec3(1.02, 0.94, 0.8) + vec3(0.02, 0.01, 0.0), clamp(hz, 0.0, 1.0) * 0.4 * (1.0 - reveal));
@@ -637,9 +640,8 @@ body.painting .relief { cursor: none !important; }
       uExt: { value: [[0, 1], [699, 1185], [1276, 1796], [1796, window.DM_L.ath], [window.DM_L.ath, window.DM_RH]].map(e => new THREE.Vector2(...e)) },
       uPaint: { value: tPaint }, uPaintH: { value: window.DM_RH - 1276 }, uPaintMode: { value: 0 }, uPointerOn: { value: 0 },
       uBlank: { value: tBlank }, uRub: { value: rubB.texture }, uHeight: { value: tHeight }, uIntroOn: { value: 0 }, uIntroAll: { value: 0 },
-      uObjMap: { value: tObj }, uChestMap: { value: tChest }, uChestShow: { value: 0 },
-      uChestDeep: { value: new THREE.Color() }, uChestMid: { value: new THREE.Color() }, uChestHigh: { value: new THREE.Color() },
-      uChestMetal: { value: 0.7 }, uChestLight: { value: 0.4 }, uChestSpec: { value: 1 }, uChestAmbient: { value: 0.1 }, uChestBump: { value: 1 }, uChestGloss: { value: 10 }, uObj: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0, 0, -1)) },
+      uObjMap: { value: tObj }, uChestMap: { value: tChest }, uChestSheenC: { value: new THREE.Color() },
+      uChestBright: { value: 1 }, uChestShade: { value: 0.6 }, uChestSpec: { value: 0.3 }, uChestGloss: { value: 24 }, uChestIdle: { value: 0.3 }, uChestBump: { value: 1 }, uObj: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0, 0, -1)) },
       uGoldSim: { value: null }, uSimOn: { value: 0 }, uSimTexel: { value: new THREE.Vector2(1 / Math.round(1166 / 2), 1 / Math.round(window.DM_RH / 2)) },
       uInkLight: { value: new THREE.Vector2(0.4803, 1 - 520 / window.DM_RH) },
       uTexB: { value: new THREE.Vector2(1 / 1166, 1 / window.DM_RH) }, uWH: { value: new THREE.Vector2(1166, window.DM_RH) },
@@ -1307,10 +1309,9 @@ body.painting .relief { cursor: none !important; }
     m.uBronze.value.set(params.bronze); m.uDeepC.value.set(params.bronzeDeep); m.uHighC.value.set(params.bronzeHigh);
     m.uBeanDeep.value.set(params.beanDeep); m.uBeanMid.value.set(params.beanMid); m.uBeanHigh.value.set(params.beanHigh);
     m.uBeanMetal.value = params.beanMetal; m.uBeanGold.value = params.beanGold;
-    m.uChestDeep.value.set(params.chestDeep); m.uChestMid.value.set(params.chestMid); m.uChestHigh.value.set(params.chestHigh);
-    m.uChestMetal.value = params.chestMetal; m.uChestLight.value = params.chestLight; m.uChestSpec.value = params.chestSpec;
-    m.uChestAmbient.value = params.chestAmbient; m.uChestBump.value = params.chestBump; m.uChestGloss.value = params.chestGloss;
-    m.uChestShow.value = params.chestShow;
+    m.uChestSheenC.value.set(params.chestSheen); m.uChestBright.value = params.chestBright; m.uChestShade.value = params.chestShade;
+    m.uChestSpec.value = params.chestSpec; m.uChestGloss.value = params.chestGloss; m.uChestIdle.value = params.chestIdle;
+    m.uChestBump.value = params.chestBump;
     dirty = true;
   }
   applyParams();
@@ -1780,7 +1781,7 @@ body.painting .relief { cursor: none !important; }
 <aside class="tn" id="tn" aria-label="颜色和质感">
   <div class="tn-head"><b>颜色和质感</b><button id="tnFold" class="tn-min" aria-label="缩小面板（快捷键 H）" title="缩小面板（H）">—</button></div>
   <div class="tn-body">
-    <p class="tn-hint">改完用鼠标划过浮雕、碰一下品牌字就能看到效果；宝箱可以拉「一直显示」直接看。右上角「—」或按 H 可以把面板缩到角落。满意了点「保存」，再告诉 Claude 同步到网站。</p>
+    <p class="tn-hint">改完用鼠标划过浮雕、碰一下品牌字就能看到效果。「平时光泽」是鼠标没经过时箱子上留着的光泽。右上角「—」或按 H 可以把面板缩到角落。满意了点「保存」，再告诉 Claude 同步到网站。</p>
     <div id="tnGroups"></div>
     <div class="tn-actions">
       <button id="tnSave" class="tn-primary">保存</button>
@@ -1807,17 +1808,14 @@ body.painting .relief { cursor: none !important; }
       { k: 'ambient', label: '暗部亮度', min: 0, max: .5, step: .01 },
       { k: 'bump', label: '凹凸强度', min: 0, max: 2, step: .01 },
     ]},
-    { title: '宝箱', target: 'relief', chest: true, items: [
-      { k: 'chestDeep', label: '暗部颜色', type: 'color' },
-      { k: 'chestMid', label: '主色', type: 'color' },
-      { k: 'chestHigh', label: '高光颜色', type: 'color' },
-      { k: 'chestMetal', label: '金属度', min: 0, max: 1, step: .01 },
-      { k: 'chestLight', label: '光照强度', min: 0, max: 2, step: .01 },
-      { k: 'chestSpec', label: '高光', min: 0, max: 2, step: .01 },
-      { k: 'chestGloss', label: '光泽锐利', min: 2, max: 60, step: 1 },
-      { k: 'chestAmbient', label: '暗部亮度', min: 0, max: .5, step: .01 },
+    { title: '宝箱（有光泽的石膏）', target: 'relief', chest: true, items: [
+      { k: 'chestBright', label: '石膏亮度', min: .9, max: 1.2, step: .01 },
+      { k: 'chestSpec', label: '光泽强度', min: 0, max: 1, step: .01 },
+      { k: 'chestGloss', label: '光泽集中', min: 4, max: 80, step: 1 },
+      { k: 'chestSheen', label: '光泽颜色', type: 'color' },
+      { k: 'chestIdle', label: '平时光泽', min: 0, max: 1, step: .01 },
+      { k: 'chestShade', label: '明暗起伏', min: 0, max: 1.5, step: .01 },
       { k: 'chestBump', label: '凹凸强度', min: 0, max: 3, step: .01 },
-      { k: 'chestShow', label: '一直显示', min: 0, max: 1, step: .01 },
     ]},
     { title: '咖啡豆', target: 'relief', items: [
       { k: 'beanDeep', label: '暗部颜色', type: 'color' },
@@ -1867,15 +1865,7 @@ body.painting .relief { cursor: none !important; }
         const cut = document.createElement('button'); cut.textContent = '抠箱子（画 / 擦）';
         cut.title = '打开抠图编辑：画上的地方算宝箱，擦掉的不算';
         cut.onclick = () => window.DM_CHEST_EDIT && window.DM_CHEST_EDIT.open();
-        const same = document.createElement('button'); same.textContent = '和人物一样';
-        same.title = '宝箱的颜色和质感改回和人物相同';
-        same.onclick = () => {
-          const P = R.params, pairs = [['chestDeep', 'bronzeDeep'], ['chestMid', 'bronze'], ['chestHigh', 'bronzeHigh'], ['chestMetal', 'metallic'],
-                                      ['chestLight', 'light'], ['chestSpec', 'spec'], ['chestAmbient', 'ambient'], ['chestBump', 'bump']];
-          for (const [c, f] of pairs) P[c] = P[f];
-          P.chestGloss = 10; R.apply(); items().forEach(show); markChanged();
-        };
-        row.append(cut, same); box.appendChild(row);
+        row.append(cut); box.appendChild(row);
       }
     }
   }

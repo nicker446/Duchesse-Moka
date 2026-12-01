@@ -14,3 +14,5 @@ a = (chest * 255).astype(np.uint8)
 rgba = np.dstack([np.full_like(a, 255)] * 3 + [a])
 Image.fromarray(rgba).save(S / 'chest_mask.png', optimize=True)
 print('chest pixels', int(chest.sum()))
+# 落合 2026-12-01 cut the chest out herself in the chest editor; site/chest_mask.png is now her outline (saved in the page,
+# copied into the repo). Running this script again would put the first, automatic outline back.
