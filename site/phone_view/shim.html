@@ -1,0 +1,15 @@
+<script>
+// desktop view on a phone (落合 2026-12-01): a finger stands in for the mouse. Each touch and drag is passed on as a mouse
+// move at that spot, and after the finger lifts the light stays where it left, as a resting mouse would.
+(() => {
+  let lx = -1, ly = -1;
+  const send = (x, y) => {
+    const el = document.elementFromPoint(x, y) || document.body;
+    el.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, bubbles: true, pointerType: 'mouse', isPrimary: true }));
+  };
+  const on = e => { const t = e.touches[0]; if (!t) return; lx = t.clientX; ly = t.clientY; send(lx, ly); };
+  addEventListener('touchstart', on, { passive: true });
+  addEventListener('touchmove', on, { passive: true });
+  addEventListener('touchend', () => { if (lx >= 0) setTimeout(() => send(lx, ly), 0); }, { passive: true });
+})();
+</script>

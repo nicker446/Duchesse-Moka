@@ -320,6 +320,8 @@ sub('''    uniform sampler2D uBase, uNormal, uMask, uTrail;''', '''    uniform s
     uniform sampler2D uGold;     // r = gilded parts, g = the order they fill, b = the order they empty
     uniform vec2 uLvl[5];        // per station: how full (0..1), and whether it is filling (0) or emptying (1)
     uniform vec2 uExt[5];        // per station: the top and bottom row its gold spans
+    uniform vec2 uGLv[5];        // per station: the gold as shown (eased in time, so it grows in like ink), and its direction
+    uniform float uGPm[4];       // each panel's own spread, over a few seconds from when it reaches the middle of the screen
     uniform sampler2D uPaint;    // where 落合 has painted gold, below the main frame (alpha)
     uniform float uPaintH, uPaintMode, uPointerOn;
     uniform sampler2D uGoldSim;  // the gold's motion: r liquid, g set, b haze, a heat
@@ -443,7 +445,7 @@ sub('''      float reveal = max(trail, rip) * maskV;''', '''      float reveal =
       vec2 wetTilt = vec2(0.0);
       if (uGoldOn > 0.0) {
         float row = (1.0 - vUv.y) * uWH.y;
-        vec2 lv = row < 1276.0 ? uLvl[1] : row < 1796.0 ? uLvl[2] : row < 2476.0 ? uLvl[3] : uLvl[4];
+        vec2 lv = row < 1276.0 ? uGLv[1] : row < 1796.0 ? uGLv[2] : row < 2476.0 ? uGLv[3] : uGLv[4];
         vec2 ext = row < 1276.0 ? uExt[1] : row < 1796.0 ? uExt[2] : row < 2476.0 ? uExt[3] : uExt[4];   // top and bottom row of its gold
         lowerG = step(1276.0, row);
         float part = bean;
@@ -458,23 +460,26 @@ sub('''      float reveal = max(trail, rip) * maskV;''', '''      float reveal =
           if (vUv.x >= Rc.x && vUv.x <= Rc.z && vUv.y >= Rc.y && vUv.y <= Rc.w) risen = smoothstep(0.12, 0.7, uProg[i]);
         }
         part *= mix(risen, 1.0, uPaintMode);
-        float ew = lowerG > 0.5 ? 0.045 : 0.06;                            // a bean turns over a little longer
-        goldOn = smoothstep(0.0, ew, e) * part;
-        goldFront = smoothstep(-0.04, 0.0, e) * (1.0 - smoothstep(0.0, ew, e)) * part;   // the wet edge / the catch of light
-        if (uSimOn > 0.5) {
-          // the motion comes from the simulation: where gold has run to, and where it is still running (wet, a shade deeper,
-          // its moving swell catching the light); once it has set it is the same gold as before
-          vec4 gs = texture2D(uGoldSim, vUv);
-          float th = gs.r + gs.g;
-          float fr = fbm(vUv * ar * 70.0 + vec2(uTime * 0.04, -uTime * 0.07)) * 0.5 + fbm(vUv * ar * 160.0 - uTime * 0.05) * 0.25;
-          goldOn = smoothstep(0.012, 0.07, th + 0.03 * fr) * part;                 // a ragged, creeping edge, not a line
-          float mist = smoothstep(0.0008, 0.012, th + 0.008 * fr) * (1.0 - goldOn) * part;
-          goldOn = max(goldOn, mist * 0.32);                                      // ahead of it, a faint gold mist
-          wetLiq = smoothstep(0.01, 0.16, gs.r) * part;
-          goldFront = wetLiq * 0.55;
-          vec2 sx = vec2(uSimTexel.x * 1.6, 0.0), sy = vec2(0.0, uSimTexel.y * 1.6);
-          wetTilt = vec2(texture2D(uGoldSim, vUv + sx).r - texture2D(uGoldSim, vUv - sx).r, texture2D(uGoldSim, vUv + sy).r - texture2D(uGoldSim, vUv - sy).r) * 1.6;
+        // 落合 2026-12-01: the gold grows in the way the relief rises, like ink: it spreads out from where it lands, and at
+        // each place the raised parts take it first, faint at first and deepening, then the lower ground, its growing edge
+        // catching the light; it leaves the same way back
+        float P = lv.x;
+        if (lowerG > 0.5 && lv.y < 0.5) {
+          for (int i = 0; i < 4; i++) {
+            vec4 Rc = uRect[i];
+            if (vUv.x >= Rc.x && vUv.x <= Rc.z && vUv.y >= Rc.y && vUv.y <= Rc.w) P = min(P, uGPm[i]);
+          }
         }
+        float nz = fbm(vUv * ar * 38.0 + vec2(uTime * 0.025, -uTime * 0.02)) - 0.5;   // ink never spreads in a straight line
+        float oi = clamp(o + 0.16 * nz, 0.0, 1.0);
+        float pl = clamp((P - 0.42 * oi) / 0.58, 0.0, 1.0);
+        float hg = lowerG > 0.5 ? (texture2D(uFx, vUv).g - 0.1) / 0.66 : texture2D(uHeight, vUv).r / 0.55;
+        hg = clamp(hg * 0.78 + 0.22 * (0.5 + nz * 1.4), 0.0, 1.0);
+        float lvG = 1.0 - 1.22 * smoothstep(0.1, 0.85, pl);
+        float wG = max(smoothstep(lvG - 0.04, lvG + 0.3, hg), smoothstep(0.9, 1.0, pl));
+        float bleed = smoothstep(0.0, 0.4, pl + 0.06 * nz) * (1.0 - smoothstep(0.55, 1.0, pl));   // ahead of it, a faint wash
+        goldOn = max(wG, bleed * 0.28 * (0.6 + 0.4 * hg)) * part;
+        goldFront = wG * (1.0 - wG) * 2.2 * part;
         float painting = uPaintMode * lowerG;                               // while painting: everything painted shows
         goldOn = mix(goldOn, part, painting); goldFront *= 1.0 - painting;
         if (lowerG > 0.5) bean = part;                                      // the figures' gold takes the beans' palette
@@ -589,6 +594,7 @@ sub('''      uBeanDeep: { value: new THREE.Color() }, uBeanMid: { value: new THR
       uCardPx: {{ value: {json.dumps([P[n]['px'] for n in ORDER])}.map(r => new THREE.Vector4(...r)) }},
       uMode: {{ value: 0 }}, uInkOn: {{ value: 0 }}, uGoldOn: {{ value: MOBILE ? 0 : 1 }}, uGold: {{ value: tGold }},
       uLvl: {{ value: [0, 1, 2, 3, 4].map(() => new THREE.Vector2(0, 0)) }},
+      uGLv: {{ value: [0, 1, 2, 3, 4].map(() => new THREE.Vector2(0, 0)) }}, uGPm: {{ value: [0, 0, 0, 0] }},
       uExt: {{ value: [[0, 1], [699, 1185], [1276, 1796], [1796, 2476], [2476, {H}]].map(e => new THREE.Vector2(...e)) }},
       uPaint: {{ value: tPaint }}, uPaintH: {{ value: {H} - 1276 }}, uPaintMode: {{ value: 0 }}, uPointerOn: {{ value: 0 }},
       uBlank: {{ value: tBlank }}, uRub: {{ value: rubB.texture }}, uHeight: {{ value: tHeight }}, uIntroOn: {{ value: 0 }}, uIntroAll: {{ value: 0 }},
@@ -621,6 +627,7 @@ SEQ = r'''
 
   // ---------- the crest-click sequence (desktop) ----------
   const SEQ = { goldStart: [-1, -1, -1, -1], mode: 1, t0: -1, start: [-1, -1, -1, -1], prog: [0, 0, 0, 0], inkUntil: -1 };
+  const GLD = [0, 1, 2, 3, 4].map(() => [0, 0]);                     // the gold as shown per station: level, direction
   const DUR = [2.9, 3.2, 4.4, 2.1];                                  // seconds per panel, per scheme
   const PANEL_TOP = @APOLLO_TOP@;                                    // the Apollo panel's top, as a share of the relief's height
   const SRC = @SRCS@;                                                // scheme C: where the ink starts in each panel
@@ -638,6 +645,7 @@ SEQ = r'''
   function setMode(m) { SEQ.mode = m; mainMat.uniforms.uMode.value = m; reset(); }
   function reset() {
     SEQ.t0 = -1; SEQ.start = [-1, -1, -1, -1]; SEQ.prog = [0, 0, 0, 0]; SEQ.inkUntil = -1; SEQ.goldStart = [-1, -1, -1, -1];
+    GLD.forEach(g => { g[0] = 0; g[1] = 0; });
     mainMat.uniforms.uInkOn.value = 0; inkMat.uniforms.uSrcB.value.z = 0; inkMat.uniforms.uSrcC.value.forEach(v => v.z = 0);
     clearInk();
     scrollAnim = null;
@@ -798,6 +806,7 @@ SEQ = r'''
   const ANCH = GOLD.stations.map(s => s.anchor);
   const sstep = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
   let goldS = 0, pointerAmt = 0, simUntil = 0, simAcc = 0;
+  const GOLD_SIM_ON = false;
   window.DM_GOLD = { crest: 1 };
   function stepGold(dt) {
     const U = mainMat.uniforms;
@@ -823,6 +832,18 @@ SEQ = r'''
     U.uLvl.value[j].set(1 - (j === 0 ? sstep(0.3, 0.85, t) : sstep(0.0, 0.62, t)), 1);   // leaving: drains from the top
     U.uLvl.value[j + 1].set(j === 0 ? sstep(0.5, 1.0, t) : sstep(0.15, 0.9, t), 0);   // arriving (the beans: as they reach the middle of the screen)
     window.DM_GOLD.crest = U.uLvl.value[0].x;
+    // the gold as shown eases toward that at the pace ink spreads (about 6.5 s to come in, 3 s to leave); it turns from
+    // coming to going only when it is all there or all gone, so a change of mind halfway just runs it back
+    let inking = false;
+    for (let k = 1; k < 5; k++) {
+      const T = U.uLvl.value[k], g = GLD[k];
+      if (T.y !== g[1] && (g[0] <= 0.001 || g[0] >= 0.999)) g[1] = T.y;
+      const d = T.x - g[0], step = (d > 0 ? 1 / 6.5 : 1 / 3.0) * dt;
+      const ng = Math.abs(d) <= step ? T.x : g[0] + Math.sign(d) * step;
+      if (ng !== g[0]) inking = true;
+      g[0] = reduceMotion ? T.x : ng;
+      U.uGLv.value[k].set(g[0], g[1]);
+    }
     // the molten gold: a fixed 240 steps a second while anything is moving, and a few seconds after, to cool and settle
     let simming = false;
     let spreading = false;
@@ -831,13 +852,13 @@ SEQ = r'''
       // the gold comes down once the panel is in the middle of the screen (落合), not as soon as it shows
       const R4 = U.uRect.value[i], mid = hr.top + hr.height * (1 - (R4.y + R4.w) / 2);
       if (SEQ.goldStart[i] < 0 && SEQ.start[i] >= 0 && (mid <= innerHeight * 0.6 || atBottom)) SEQ.goldStart[i] = clockT;
-      const st = SEQ.goldStart[i], x = st < 0 ? 0 : clamp01((clockT - st) / 5.0);
+      const st = SEQ.goldStart[i], x = st < 0 ? 0 : clamp01((clockT - st) / 6.5);
       const e = x * x * (3 - 2 * x);
-      simMat.uniforms.uGP.value[i] = reduceMotion ? (st < 0 ? 0 : 1) : e;
+      simMat.uniforms.uGP.value[i] = U.uGPm.value[i] = reduceMotion ? (st < 0 ? 0 : 1) : e;
       if (x > 0 && x < 1) spreading = true;
     }
     if (spreading) simUntil = Math.max(simUntil, clockT + 7);
-    if (simA) {
+    if (simA && GOLD_SIM_ON) {                                         // the poured-liquid motion, retired 2026-12-01 for the ink growth
       if (!U.uGoldSim.value) {
         simMat.uniforms.uLvl.value = U.uLvl.value; simMat.uniforms.uRect.value = U.uRect.value; simMat.uniforms.uProg.value = U.uProg.value;
         U.uSimOn.value = 1;
@@ -857,7 +878,7 @@ SEQ = r'''
       }
       U.uGoldSim.value = simB.texture;
     }
-    return goldS !== prev || Math.abs(pointerAmt - pa) > 1e-3 || simming;
+    return goldS !== prev || Math.abs(pointerAmt - pa) > 1e-3 || simming || inking || spreading;
   }
 
   // ---------- painting the gold (落合 paints and erases where the figures below are gilded) ----------
