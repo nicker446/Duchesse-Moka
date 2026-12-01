@@ -62,12 +62,34 @@ print('cardfx.jpg written')
 
 # ---------- site/base_blank.jpg: the opening's blank sheet (落合: only the crest at first; the reader rubs the relief out) ----------
 # the paper with nothing on it at all: the main relief's rows replaced by blank paper from further down, blended into the
-# paper below over 40 rows
+# paper below over 40 rows. 落合 2026-12-01: a line showed at both sides of the blank sheet. The walls beside the relief
+# are darker level with it (about 234 against the paper's 237 further down, the relief's own lighting), so each row of the
+# copied paper is now brought to the walls' tone at its two edges, with the difference spread evenly across the row.
 blank = plain.astype(np.float32).copy()
 TOPR = 1320
 blank[:TOPR] = plain[TOPR:2 * TOPR].astype(np.float32)
 for y in range(TOPR - 40, TOPR):
     a = (y - (TOPR - 40)) / 40
     blank[y] = plain[TOPR + y].astype(np.float32) * (1 - a) + plain[y].astype(np.float32) * a if y >= 1308 else plain[TOPR + y]
+# the copied paper's own broad light (brighter in the middle, a darker strip 40 px in from each side where wall paper was
+# joined on) is replaced by a light that runs smoothly on from the walls: the paper's tone, with the walls beside it,
+# blurred wide across, so the sheet and the walls are one surface. The grain stays.
+wl = cv2.imread(str(S / 'wall_l.jpg')).astype(np.float32); wr = cv2.imread(str(S / 'wall_r.jpg')).astype(np.float32)
+P = cv2.GaussianBlur(blank[:TOPR], (0, 0), 20)
+ext = np.concatenate([cv2.GaussianBlur(wl[:TOPR, -400:], (0, 0), 20), P, cv2.GaussianBlur(wr[:TOPR, :400], (0, 0), 20)], 1)
+T = cv2.GaussianBlur(ext, (0, 0), sigmaX=140, sigmaY=20)[:, 400:400 + W]
+edge = np.minimum(np.arange(W), W - 1 - np.arange(W)).astype(np.float32)
+pin = np.clip(1 - edge / 160, 0, 1)[None, :, None] ** 2                # right at the sides, the walls' own tone
+WT = np.concatenate([np.repeat(cv2.GaussianBlur(wl[:TOPR, -12:], (0, 0), 20).mean(1, keepdims=True), W // 2, 1),
+                     np.repeat(cv2.GaussianBlur(wr[:TOPR, :12], (0, 0), 20).mean(1, keepdims=True), W - W // 2, 1)], 1)
+T = T * (1 - pin) + WT * pin
+fade = np.ones((TOPR, 1, 1), np.float32); fade[TOPR - 60:] = np.linspace(1, 0, 60)[:, None, None]   # hand back to the paper below
+blank[:TOPR] += (T - P) * fade
+# what is left of vertical stripes (the joins where wall paper was added, faint banding in the copied paper): each
+# column's own offset from its neighbours, averaged down the whole sheet so the grain cancels out, is taken away
+B = blank[:TOPR]
+col = (B - cv2.GaussianBlur(B, (0, 0), sigmaX=40, sigmaY=0.1)).mean(0, keepdims=True)
+col = cv2.GaussianBlur(col, (0, 0), sigmaX=1.0, sigmaY=0.1)
+blank[:TOPR] -= col * fade
 cv2.imwrite(str(S / 'base_blank.jpg'), np.clip(blank, 0, 255).astype(np.uint8), Q)
 print('base_blank.jpg written')

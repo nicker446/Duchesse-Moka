@@ -16,9 +16,18 @@ yy, xx = np.mgrid[0:fg.shape[0], 0:fg.shape[1]]
 # the chest's own outline: the lid and its scrolls, the knight's drape over its left side, the goddess's hand on its lid
 # and her drape over its right side, the front box below (drawn on the picture at full size)
 chest = np.zeros(fg.shape, np.uint8)
-cv2.fillPoly(chest, [np.array([(300, 430), (790, 430), (790, 472), (858, 472), (858, 532), (818, 542), (818, 800), (870, 804),
-                               (870, 1128), (282, 1128), (282, 804), (336, 800), (336, 540), (300, 530)], np.int32)], 1)
-chest = chest.astype(bool)
+# (落合 2026-12-01: a straight cut showed through the right scroll while the chest rose) the outline now follows the carving:
+# the two scrolls are round, the lid's sides run along the creases where the knight's and the goddess's drapes meet them,
+# and the goddess's forearm and fingers, lying over the right scroll, are hers
+cv2.fillPoly(chest, [np.array([(358, 424), (500, 425), (700, 426), (787, 428), (838, 481), (834, 515), (820, 545), (815, 600),
+                               (812, 650), (812, 700), (814, 760), (822, 800), (870, 804), (870, 1128), (282, 1128), (282, 804),
+                               (332, 800), (334, 700), (326, 600), (318, 545), (300, 520), (296, 483)], np.int32)], 1)
+cv2.circle(chest, (358, 483), 63, 1, -1)                    # the left scroll
+cv2.circle(chest, (787, 481), 54, 1, -1)                    # the right scroll
+hers = np.zeros(fg.shape, np.uint8)
+cv2.fillPoly(hers, [np.array([(690, 378), (845, 405), (858, 432), (888, 450), (892, 502), (846, 503), (822, 498), (821, 447),
+                              (800, 438), (770, 431), (740, 430), (690, 424)], np.int32)], 1)
+chest = chest.astype(bool) & ~hers.astype(bool)
 arm = np.zeros(fg.shape, bool)
 beans = (np.asarray(Image.open(S / 'mask.jpg').convert('RGB'))[:ROWS, :, 1] > 128) & (yy > 1090)
 ws = np.where(xx < 583, 1, 3)
