@@ -1254,11 +1254,16 @@ sub('''      n = normalize(vec3(n.xy * uBump, n.z));''', '''      n = normalize(
 sub('''      vec3 col = mix(base, lit, reveal) + panelAdd + introAdd;''', '''      vec3 col = mix(base, lit, reveal) + panelAdd + introAdd;
       if (cw > 0.002) {
         // the chest: plaster a touch brighter, a soft gloss where the pointer's light falls; more of it where it has passed
+        // 落合 2026-12-01 (v31): straight under the pointer the flat front went white. The light now stands higher and to
+        // the upper left of the pointer, so a flat face never meets it head-on; the gloss lives mostly on curved and
+        // carved parts; and it only moves the plaster part of the way towards the sheen colour, never past it
         float hov = max(trail, rip) * introP;
-        float nhC = max(dot(n, normalize(normalize(vec3(toLight, 0.55)) + V)), 0.0);
-        float gl = pow(nhC, uChestGloss) * uChestSpec * (0.2 + 0.8 * lamp) * mix(uChestIdle, 1.0, hov);
-        vec3 pc = base * uChestBright * (1.0 + uChestShade * 0.22 * (wrap - 0.55) * lamp);
-        pc += uChestSheenC * gl * (1.0 - 0.6 * smoothstep(0.75, 1.0, dot(pc, vec3(0.333))));   // a sheen, never a white blot
+        vec3 Lc = normalize(vec3(toLight + vec2(-0.18, 0.22), 0.9));
+        float nhC = max(dot(n, normalize(Lc + V)), 0.0);
+        float curved = smoothstep(0.04, 0.35, length(n.xy));            // flat faces keep only a trace of it
+        float gl = pow(nhC, uChestGloss) * (0.3 + 0.7 * lamp) * mix(uChestIdle, 1.0, hov) * mix(0.25, 1.0, curved);
+        vec3 pc = base * uChestBright * (1.0 + uChestShade * 0.12 * (wrap - 0.55) * lamp);
+        pc = mix(pc, uChestSheenC, clamp(gl * uChestSpec, 0.0, 0.5));   // at most half way to the sheen colour
         col = mix(col, pc + panelAdd + introAdd, cw);
       }''')
 sub('''  const PAINT_Y0 = 1276,''', '''  // the chest's outline: what is painted (chestCv), and the same softened by a pixel for the shader (chestTexCv)
@@ -1303,7 +1308,7 @@ def put(block_name, values):
         assert n == 1, k
     src = src[:m.start(1)] + body + src[m.end(1):]
 rel = TUNING['relief']
-sub("    beanDeep: '#220e02',", """    chestBright: 1.04, chestShade: 0.6, chestSheen: '#fff4e2', chestSpec: 0.3, chestGloss: 24, chestIdle: 0.3, chestBump: 1.0,
+sub("    beanDeep: '#220e02',", """    chestBright: 1.02, chestShade: 0.5, chestSheen: '#fdf6ea', chestSpec: 0.25, chestGloss: 18, chestIdle: 0.25, chestBump: 1.0,
     beanDeep: '#220e02',""")
 put('DEFAULTS', rel); put('CP_DEFAULTS', TUNING['crest'])
 
