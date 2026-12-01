@@ -275,7 +275,7 @@ body.painting .relief { cursor: none !important; }
           float pk[4];
           for (int i = 0; i < 4; i++) {
             vec3 ob = uObj[i];
-            pk[i] = ob.z < 0.0 ? 0.0 : clamp((ob.z - length((vUv - ob.xy) * arI) * 3.0) / 3.2, 0.0, 1.0);
+            pk[i] = ob.z < 0.0 ? 0.0 : clamp((ob.z - length((vUv - ob.xy) * arI) * 2.5) / 2.7, 0.0, 1.0);   // a little quicker than by hand
           }
           float pl = om.r * pk[0] + om.g * pk[1] + om.b * pk[2] + bgw * pk[3];
           introP = pl;
@@ -590,7 +590,7 @@ body.painting .relief { cursor: none !important; }
       uMode: { value: 0 }, uInkOn: { value: 0 }, uGoldOn: { value: MOBILE ? 0 : 1 }, uGold: { value: tGold },
       uLvl: { value: [0, 1, 2, 3, 4].map(() => new THREE.Vector2(0, 0)) },
       uGLv: { value: [0, 1, 2, 3, 4].map(() => new THREE.Vector2(0, 0)) }, uGPm: { value: [0, 0, 0, 0] },
-      uGC1: { value: new THREE.Vector4(0.42, 0.78, 0.16, 0.28) }, uGC2: { value: new THREE.Vector4(2.2, 0, 0, 0) },
+      uGC1: { value: new THREE.Vector4(0.5, 0.8, 0.36, 0.28) }, uGC2: { value: new THREE.Vector4(2.2, 0, 0, 0) },
       uExt: { value: [[0, 1], [699, 1185], [1276, 1796], [1796, 2476], [2476, 3050]].map(e => new THREE.Vector2(...e)) },
       uPaint: { value: tPaint }, uPaintH: { value: 3050 - 1276 }, uPaintMode: { value: 0 }, uPointerOn: { value: 0 },
       uBlank: { value: tBlank }, uRub: { value: rubB.texture }, uHeight: { value: tHeight }, uIntroOn: { value: 0 }, uIntroAll: { value: 0 },
@@ -1042,18 +1042,21 @@ body.painting .relief { cursor: none !important; }
       if (k >= 0) wake(k, (cx - r.left) / r.width, 1 - (cy - r.top) / r.height);
     }
   }
-  if (!MOBILE) host.addEventListener('pointermove', e => { if (INTRO.stage === 'rubbing') nearPointer(e.clientX, e.clientY); });
+  // (落合 2026-12-01: no more rubbing by hand; nearPointer is kept for reference but nothing calls it)
   function stepIntro(dt) {
     if (INTRO.stage === 'done') return false;
     const U = mainMat.uniforms;
-    if (INTRO.stage === 'flying' && performance.now() - INTRO.flyAtWall > 1900) INTRO.stage = 'rubbing';
-    for (let i = 0; i < 4; i++) U.uObj.value[i].z = objStart[i] < 0 ? -1 : clockT - objStart[i];
-    if (INTRO.stage === 'rubbing' && objStart[0] >= 0 && objStart[1] >= 0 && objStart[2] >= 0 && objStart[3] < 0 &&
-        clockT - Math.max(objStart[0], objStart[1], objStart[2]) > 0.6) {
-      wake(3, 0.5, 1 - 250 / 3050);                                       // the frame and the arch, from the crest outwards
-      INTRO.stage = 'finishing'; INTRO.allAt = clockT;
+    // 落合 2026-12-01: once the crest is clicked everything rises by itself, as the panels do: as the crest settles the
+    // chest comes up from under it, then the knight and the goddess from where they touch the chest, then the frame and
+    // the arch from the crest outwards
+    const since = (performance.now() - INTRO.flyAtWall) / 1000;
+    if (INTRO.stage === 'flying' || INTRO.stage === 'rubbing') {
+      if (since > 1.2) wake(1, 583 / 1166, 1 - 470 / 3050);              // the chest, from the middle of its lid
+      if (since > 1.5) { wake(0, 330 / 1166, 1 - 560 / 3050); wake(2, 830 / 1166, 1 - 470 / 3050); }   // knight, goddess
+      if (since > 1.9) { wake(3, 0.5, 1 - 250 / 3050); INTRO.stage = 'finishing'; INTRO.allAt = clockT; }
     }
-    if (INTRO.stage === 'finishing' && clockT - INTRO.allAt > 5.2 && objStart.every(t => t >= 0 && clockT - t > 4.6)) {
+    for (let i = 0; i < 4; i++) U.uObj.value[i].z = objStart[i] < 0 ? -1 : clockT - objStart[i];
+    if (INTRO.stage === 'finishing' && clockT - INTRO.allAt > 4.4 && objStart.every(t => t >= 0 && clockT - t > 3.9)) {
       INTRO.stage = 'done'; U.uIntroOn.value = 0; lockScroll(false);
     }
     return true;
@@ -1069,7 +1072,7 @@ body.painting .relief { cursor: none !important; }
   const GOLD_SIM_ON = false;
   window.DM_GOLD = { crest: 1 };
   // the gold's timing and look, adjustable live (落合 2026-12-01: a panel to set them, in the phone view)
-  const GOLD_DEFAULTS = { fill: 6.5, drain: 3.0, panel: 6.5, startAt: 0.6, spread: 0.42, height: 0.78, wander: 0.16, bleed: 0.28, glow: 2.2 };
+  const GOLD_DEFAULTS = { fill: 3, drain: 3.5, panel: 1.5, startAt: 0.65, spread: 0.5, height: 0.8, wander: 0.36, bleed: 0.28, glow: 2.2 };   // 落合's settings, 2026-12-01
   const GCFG = window.DM_GOLDCFG = Object.assign({}, GOLD_DEFAULTS, window.DM_GOLDCFG || {});
   window.DM_GOLD.defaults = GOLD_DEFAULTS;
   window.DM_GOLD.poke = () => { dirty = true; };
