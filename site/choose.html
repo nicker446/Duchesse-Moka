@@ -1490,7 +1490,7 @@ body.painting .relief { cursor: none !important; }
         const blob = await new Promise(res => paintCv.toBlob(res, 'image/png'));
         const up = await assets.upload(blob, { type: 'image/png' });
         const old = await db.doc('gold/paint').get();
-        await db.doc('gold/paint').set({ asset: up.id, savedAt: new Date().toISOString(), w: PAINT_W, h: PAINT_H, top: PAINT_Y0 });
+        await db.doc('gold/paint').set({ asset: up.id, savedAt: new Date().toISOString(), w: PAINT_W, h: PAINT_H, top: PAINT_Y0, nudged: {"583,1796": 70} });
         const prev = old.exists ? old.data() : null;
         if (prev && prev.asset && prev.asset !== up.id) assets.delete(prev.asset).catch(() => {});
         status('已保存 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) + '，告诉 Claude 同步到主页');
@@ -1507,7 +1507,20 @@ body.painting .relief { cursor: none !important; }
         const v = snap && snap.exists ? snap.data() : null;
         if (v && v.asset) {
           const im = new Image();
-          im.onload = () => { pctx.clearRect(0, 0, PAINT_W, PAINT_H); pctx.drawImage(im, 0, 0); paintChanged(true); status('已载入上次保存的涂色'); };
+          im.onload = () => {
+            pctx.clearRect(0, 0, PAINT_W, PAINT_H); pctx.drawImage(im, 0, 0);
+            // 落合 2026-12-02: a painting saved before a figure was nudged (place_figures.NUDGE) moves with that figure's panel
+            const was = v.nudged || {};
+            for (const [x0, y0, bw, bh, dx0] of [[583, 1796, 529, 680, 70]]) {
+              const dx = dx0 - (was[x0 + ',' + y0] || 0);
+              if (!dx) continue;
+              const r0 = y0 - PAINT_Y0, part = pctx.getImageData(x0, r0, bw, bh);
+              pctx.clearRect(x0, r0, bw, bh);
+              const tmp = document.createElement('canvas'); tmp.width = bw; tmp.height = bh; tmp.getContext('2d').putImageData(part, 0, 0);
+              pctx.save(); pctx.beginPath(); pctx.rect(x0, r0, bw, bh); pctx.clip(); pctx.drawImage(tmp, x0 + dx, r0); pctx.restore();
+            }
+            paintChanged(true); status('已载入上次保存的涂色');
+          };
           im.src = '/_blob/' + v.asset;
         }
       } catch (e) { /* nothing saved yet */ }

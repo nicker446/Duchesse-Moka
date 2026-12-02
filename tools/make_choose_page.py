@@ -1164,7 +1164,7 @@ sub('''  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams };''', '''  w
         const blob = await new Promise(res => paintCv.toBlob(res, 'image/png'));
         const up = await assets.upload(blob, { type: 'image/png' });
         const old = await db.doc('gold/paint').get();
-        await db.doc('gold/paint').set({ asset: up.id, savedAt: new Date().toISOString(), w: PAINT_W, h: PAINT_H, top: PAINT_Y0 });
+        await db.doc('gold/paint').set({ asset: up.id, savedAt: new Date().toISOString(), w: PAINT_W, h: PAINT_H, top: PAINT_Y0, nudged: @NUDGE@ });
         const prev = old.exists ? old.data() : null;
         if (prev && prev.asset && prev.asset !== up.id) assets.delete(prev.asset).catch(() => {});
         status('已保存 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) + '，告诉 Claude 同步到主页');
@@ -1181,7 +1181,20 @@ sub('''  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams };''', '''  w
         const v = snap && snap.exists ? snap.data() : null;
         if (v && v.asset) {
           const im = new Image();
-          im.onload = () => { pctx.clearRect(0, 0, PAINT_W, PAINT_H); pctx.drawImage(im, 0, 0); paintChanged(true); status('已载入上次保存的涂色'); };
+          im.onload = () => {
+            pctx.clearRect(0, 0, PAINT_W, PAINT_H); pctx.drawImage(im, 0, 0);
+            // 落合 2026-12-02: a painting saved before a figure was nudged (place_figures.NUDGE) moves with that figure's panel
+            const was = v.nudged || {};
+            for (const [x0, y0, bw, bh, dx0] of @NUDGE_PANELS@) {
+              const dx = dx0 - (was[x0 + ',' + y0] || 0);
+              if (!dx) continue;
+              const r0 = y0 - PAINT_Y0, part = pctx.getImageData(x0, r0, bw, bh);
+              pctx.clearRect(x0, r0, bw, bh);
+              const tmp = document.createElement('canvas'); tmp.width = bw; tmp.height = bh; tmp.getContext('2d').putImageData(part, 0, 0);
+              pctx.save(); pctx.beginPath(); pctx.rect(x0, r0, bw, bh); pctx.clip(); pctx.drawImage(tmp, x0 + dx, r0); pctx.restore();
+            }
+            paintChanged(true); status('已载入上次保存的涂色');
+          };
           im.src = '/_blob/' + v.asset;
         }
       } catch (e) { /* nothing saved yet */ }
@@ -1346,6 +1359,10 @@ for a, b in [
 a = "window.DM_SEQ = { begin, reset, setMode, "
 assert src.count(a) == 1
 src = src.replace(a, a + "get prog() { return SEQ.prog; }, ")
+import sys; sys.path.insert(0, str(root / 'tools')); import place_figures as _pf
+_RP = json.loads((S / 'cards/rects.json').read_text())['panels']
+_NP = [[*_RP[n]['px'], dx] for n, dx in _pf.NUDGE.items()]           # [x0, y0, w, h, dx]: each nudged panel
+src = src.replace('@NUDGE@', json.dumps({f'{x0},{y0}': dx for x0, y0, w, h, dx in _NP})).replace('@NUDGE_PANELS@', json.dumps(_NP))
 cardtext = (root / 'tools/card_text.html').read_text().replace('@CARDTEXT@', (S / 'cardtext/text.json').read_text())
 src += '\n' + panel + '\n' + (root / 'tools/chest_editor.html').read_text() + '\n' + cardtext
 (S / 'choose.html').write_text(src)
