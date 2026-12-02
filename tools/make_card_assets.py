@@ -27,7 +27,7 @@ cv2.imwrite(str(S / 'base_frames.jpg'), frames, Q)
 rects = {}
 for n, (x0, y0, bw, bh) in boxes.items():
     al = figs[n][0]; h, w = al.shape
-    fx, fy = x0 + (bw - w) // 2, y0 + bh - pf.PAD - 3 - h       # where the figure sits (as place_figures puts it)
+    fx, fy = pf.fig_xy(n, x0, y0, bw, bh, w, h)       # where the figure sits (as place_figures puts it)
     cv2.imwrite(str(S / 'cards' / f'{n}_front.jpg'), full[y0:y0 + bh, x0:x0 + bw], Q)
     cv2.imwrite(str(S / 'cards' / f'{n}_back.jpg'), frames[y0:y0 + bh, x0:x0 + bw], Q)
     rects[n] = {'px': [x0, y0, bw, bh], 'fig': [fx, fy, w, h],
@@ -47,7 +47,7 @@ for n, (x0, y0, bw, bh) in boxes.items():
     carve[y0:y0 + bh, a:b] = np.maximum(carve[y0:y0 + bh, a:b], fr)
     height[y0:y0 + bh, a:b] = np.maximum(height[y0:y0 + bh, a:b], cv2.GaussianBlur(fr, (0, 0), 1.6) * 0.45)
     al, shade = figs[n]; h, w = al.shape
-    fx, fy = x0 + (bw - w) // 2, y0 + bh - pf.PAD - 3 - h
+    fx, fy = pf.fig_xy(n, x0, y0, bw, bh, w, h)
     inside = al > 0.5
     dist = nd.distance_transform_edt(inside)
     dome = np.sqrt(dist / max(dist.max(), 1))                                                 # rounded body, highest in the middle

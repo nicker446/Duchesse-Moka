@@ -1,0 +1,180 @@
+<!-- ===== the coffee on each card (added by tools/make_choose_page.py; pictures from tools/make_card_text.py) ===== -->
+<style>
+/* each block: raised paper letters at rest; under the pointer the crest's matte gold, lifted off the wall */
+.ctext { position: absolute; pointer-events: none; perspective: 900px; }
+.ctext canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; transform-origin: 50% 55%; will-change: transform; }
+</style>
+<script>
+// 落合 2026-12-02: a short note on each card, one coffee per god, in a classical English roundhand. At rest the letters are
+// the paper raised, as the carving is; touched, they do what the crest does: turn to matte gold, lift and lean to the pointer.
+(() => {
+  if (!window.THREE) return;
+  const CT = @CARDTEXT@;
+  const ORDER = ['apollo', 'dionysus', 'urn_goddess', 'athena'];      // the panels' order (uRect, DM_SEQ.prog)
+  const host = document.getElementById('relief');
+  const PHONE = !!window.DM_PHONE, SFX = PHONE ? '_p' : '';
+  const LAY = PHONE ? CT.phone : CT.desk, RW = CT.W, RH = window.DM_RH;
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, premultipliedAlpha: true }); } catch (e) { return; }
+  renderer.setClearColor(0x000000, 0); renderer.setPixelRatio(1);
+  const loader = new THREE.TextureLoader();
+  const frag = `
+    precision highp float;
+    varying vec2 vUv;
+    uniform sampler2D uRest, uFx;
+    uniform vec2 uLight, uTilt, uRes;
+    uniform float uGold, uLift, uAspect, uShow, uTone, uGrain, uSatin, uSparkle;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main(){
+      vec4 r = texture2D(uRest, vUv);                      // the paper with the raised letters, as it rests
+      vec4 f = texture2D(uFx, vUv);
+      float aL = smoothstep(0.18, 0.6, f.b);                 // the letters alone
+      float g = uGold;
+      float a = mix(r.a, aL, g);                            // gold: only the letters stay; the wall under them is bare paper
+      if (a < 0.003) { gl_FragColor = vec4(0.0); return; }
+      vec3 n = vec3(f.rg * 2.0 - 1.0, 0.0);
+      n.z = sqrt(max(1.0 - dot(n.xy, n.xy), 0.05));
+      n.xy += uTilt * 0.45; n = normalize(n);
+      vec2 toL = (uLight - vUv) * vec2(uAspect, 1.0);
+      vec3 L = normalize(vec3(toL, 0.5));
+      vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
+      float wrapd = clamp((dot(n, L) + 0.5) / 1.5, 0.0, 1.0);
+      float nh = max(dot(n, H), 0.0);
+      float near = 1.0 - smoothstep(0.0, 1.6, length(toL));
+      // the crest's matte gold: shade from the carving, broad satin sheen, fine grain, a few tiny sparkles
+      float lum = dot(r.rgb, vec3(0.299, 0.587, 0.114));
+      // (thin raised letters are lighter than the crest's deep carving: their tones are taken down a step to land on the same gold)
+      float t = pow(clamp((lum - 0.68) / 0.36, 0.0, 1.0), 1.9);
+      vec3 gDeep = vec3(0.24, 0.145, 0.055), gMid = vec3(0.64, 0.46, 0.2), gHigh = vec3(0.95, 0.82, 0.54);
+      vec3 ramp = t < 0.5 ? mix(gDeep, gMid, t / 0.5) : mix(gMid, gHigh, (t - 0.5) / 0.5);
+      vec2 px = floor(vUv * uRes);
+      float grain = hash(px), grain2 = hash(px * 0.5 + 7.3);
+      vec3 body = ramp * (0.48 + 0.5 * wrapd) * (1.0 - uGrain * 0.5 + uGrain * grain) * uTone;
+      float satin = pow(nh, 9.0) * (0.7 + 0.6 * grain2) * (0.4 + 0.6 * near);
+      float sparkle = step(0.992, grain) * pow(nh, 3.0) * uSparkle * near;
+      float rim = pow(1.0 - n.z, 2.0) * 0.35;
+      vec3 gold = body + mix(gMid, gHigh, 0.6) * (satin * (uSatin + 0.2 * uLift) + rim * 0.45) * uTone + vec3(1.0, 0.94, 0.78) * sparkle;
+      gold = (1.0 - exp(-gold * 1.5)) / (1.0 - exp(-1.5));
+      vec3 col = mix(r.rgb, gold, g * aL);
+      a *= uShow;
+      gl_FragColor = vec4(col * a, a);
+    }`;
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: frag, transparent: true, blending: THREE.NoBlending, depthTest: false,
+    uniforms: {
+      uRest: { value: null }, uFx: { value: null }, uLight: { value: new THREE.Vector2(0.2, 1.4) }, uTilt: { value: new THREE.Vector2() },
+      uRes: { value: new THREE.Vector2(1, 1) }, uGold: { value: 0 }, uLift: { value: 0 }, uAspect: { value: 1 }, uShow: { value: 0 },
+      uTone: { value: 1 }, uGrain: { value: 0.2 }, uSatin: { value: 0.38 }, uSparkle: { value: 0.55 },
+    },
+  });
+  const scene = new THREE.Scene(); scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
+  const camera = new THREE.Camera();
+
+  const blocks = ORDER.map((n, i) => {
+    const [x, y, w, h] = LAY[n];
+    const wrap = document.createElement('div'); wrap.className = 'ctext'; wrap.setAttribute('aria-hidden', 'true');
+    Object.assign(wrap.style, { left: (100 * x / RW) + '%', top: (100 * y / RH) + '%', width: (100 * w / RW) + '%', height: (100 * h / RH) + '%' });
+    const cv = document.createElement('canvas'); wrap.appendChild(cv); host.appendChild(wrap);
+    const b = { n, i, wrap, cv, ctx: cv.getContext('2d'), aspect: w / h, loaded: 0, hit: null, HW: 0, HH: 0,
+                gold: 0, lift: 0, tx: 0, ty: 0, lx: 0.2, ly: -0.4, px: 0.5, py: 0.5, hoverT: 0, show: -1, dirty: true };
+    const t = url => { const tx = loader.load(url, () => { b.loaded++; b.dirty = true; }); tx.minFilter = THREE.LinearFilter; tx.generateMipmaps = false; return tx; };
+    b.tRest = t(`cardtext/${n}${SFX}.png`); b.tFx = t(`cardtext/${n}${SFX}_fx.png`);
+    // hit-test against the letters (slightly thickened), as the crest does
+    const img = new Image();
+    img.onload = () => {
+      const HW = Math.max(8, Math.round(w / 2)), HH = Math.max(8, Math.round(h / 2));
+      const c2 = document.createElement('canvas'); c2.width = HW; c2.height = HH;
+      const g = c2.getContext('2d'); g.drawImage(img, 0, 0, HW, HH);
+      const d = g.getImageData(0, 0, HW, HH).data, raw = new Uint8Array(HW * HH);
+      for (let k = 0; k < HW * HH; k++) raw[k] = d[k * 4 + 2] > 90 ? 1 : 0;
+      const hit = new Uint8Array(HW * HH);
+      for (let yy = 0; yy < HH; yy++) for (let xx = 0; xx < HW; xx++) {
+        let on = 0;
+        for (let dy = -3; dy <= 3 && !on; dy++) for (let dx = -3; dx <= 3 && !on; dx++) {
+          const X = xx + dx, Y = yy + dy;
+          if (X >= 0 && Y >= 0 && X < HW && Y < HH && raw[Y * HW + X]) on = 1;
+        }
+        hit[yy * HW + xx] = on;
+      }
+      Object.assign(b, { hit, HW, HH });
+    };
+    img.src = `cardtext/${n}${SFX}_fx.png`;
+    return b;
+  });
+  const onLetters = (b, u, v) => b.hit && u >= 0 && v >= 0 && u < 1 && v < 1 && b.hit[Math.floor(v * b.HH) * b.HW + Math.floor(u * b.HW)] === 1;
+
+  function sizeAll() {
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    for (const b of blocks) {
+      const r = b.wrap.getBoundingClientRect();
+      const W = Math.max(1, Math.round(r.width * dpr)), H = Math.max(1, Math.round(r.height * dpr));
+      if (b.cv.width !== W || b.cv.height !== H) { b.cv.width = W; b.cv.height = H; }
+      b.dirty = true;
+    }
+  }
+  addEventListener('resize', sizeAll); sizeAll();
+
+  // the pointer, in each block's own box; a letter touched starts it, and it stays up while the pointer is in the box
+  function track(e) {
+    for (const b of blocks) {
+      const r = b.wrap.getBoundingClientRect();
+      b.px = (e.clientX - r.left) / r.width; b.py = (e.clientY - r.top) / r.height;
+      const inBox = b.px > -0.02 && b.px < 1.02 && b.py > -0.02 && b.py < 1.02;
+      b.hoverT = b.show > 0.95 && (onLetters(b, b.px, b.py) || (b.hoverT && inBox)) ? 1 : 0;
+    }
+  }
+  const off = () => { for (const b of blocks) b.hoverT = 0; };
+  host.addEventListener('pointermove', track);
+  host.addEventListener('pointerenter', track);
+  host.addEventListener('pointerdown', track);
+  host.addEventListener('pointerleave', off);
+  addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') off(); });
+
+  const ease = (v, target, rate, dt) => v + (target - v) * (1 - Math.exp(-rate * dt));
+  let last = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min((now - last) / 1000, 0.1); last = now;
+    const prog = window.DM_SEQ && window.DM_SEQ.prog;
+    const CP = window.DM_CREST ? window.DM_CREST.params : { tone: 1, grain: 0.2, satin: 0.38, sparkle: 0.55, lift: 0.7, grow: 0.08, tilt: 1 };
+    const vh = innerHeight;
+    for (const b of blocks) {
+      if (b.loaded < 2) continue;
+      // the letters come up with their panel, a little after its figure
+      const p = prog ? prog[b.i] : 1;
+      const show = reduceMotion ? (p > 0 ? 1 : 0) : Math.min(Math.max((p - 0.45) / 0.45, 0), 1);
+      const s = show * show * (3 - 2 * show);
+      const r = b.wrap.getBoundingClientRect();
+      const onScreen = r.bottom > -40 && r.top < vh + 40;
+      if (!s) b.hoverT = 0;
+      const g0 = b.gold, l0 = b.lift;
+      b.gold = ease(b.gold, b.hoverT, 6, dt);
+      b.lift = ease(b.lift, reduceMotion ? 0 : b.hoverT, 7, dt);
+      const ax = Math.max(-0.6, Math.min(0.6, b.px - 0.5)), ay = Math.max(-0.6, Math.min(0.6, b.py - 0.5));
+      b.tx = ease(b.tx, b.hoverT ? ax : 0, 9, dt); b.ty = ease(b.ty, b.hoverT ? ay : 0, 9, dt);
+      b.lx = ease(b.lx, b.hoverT ? b.px : 0.2, 12, dt); b.ly = ease(b.ly, b.hoverT ? b.py : -0.4, 12, dt);
+      if (b.gold < 0.0005 && b.hoverT === 0) b.gold = 0;
+      if (b.lift < 0.0005 && b.hoverT === 0) b.lift = 0;
+      const moving = b.gold !== g0 || b.lift !== l0 || b.gold > 0 || b.lift > 0;
+      if (!onScreen || (!moving && s === b.show && !b.dirty)) continue;
+      b.show = s; b.dirty = false;
+      const rotY = b.tx * 24 * CP.tilt * b.lift, rotX = -b.ty * 18 * CP.tilt * b.lift;
+      b.cv.style.transform = b.lift ? `translateY(${(-CP.lift * b.lift).toFixed(2)}%) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale(${(1 + CP.grow * b.lift).toFixed(4)})` : '';
+      const W = b.cv.width, H = b.cv.height;
+      if (renderer.domElement.width !== W || renderer.domElement.height !== H) renderer.setSize(W, H, false);
+      const u = mat.uniforms;
+      u.uRest.value = b.tRest; u.uFx.value = b.tFx; u.uRes.value.set(W, H); u.uAspect.value = b.aspect;
+      u.uGold.value = b.gold; u.uLift.value = b.lift; u.uShow.value = s;
+      u.uTilt.value.set(b.tx * b.lift, -b.ty * b.lift); u.uLight.value.set(b.lx, 1 - b.ly);
+      u.uTone.value = CP.tone; u.uGrain.value = CP.grain; u.uSatin.value = CP.satin; u.uSparkle.value = CP.sparkle;
+      renderer.render(scene, camera);
+      b.ctx.clearRect(0, 0, W, H);
+      b.ctx.drawImage(renderer.domElement, 0, 0);
+    }
+  }
+  requestAnimationFrame(frame);
+  window.DM_CARDTEXT = { blocks };
+})();
+</script>

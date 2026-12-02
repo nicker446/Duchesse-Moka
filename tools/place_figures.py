@@ -102,6 +102,12 @@ HEAD = 62                                                    # head height in re
 HEADS = {'apollo': 144, 'urn_goddess': 166, 'dionysus': 166, 'athena': 176}   # head height in each picture: twice its eye-to-chin (hair, helmet and leaves left out)
 PAD = 58                                                     # from the frame piece's outer edge to the figure
 TOP0, LEFT0, ROW_W = 1276, 54, 1058                          # where the stack starts and how wide it is (v49's, 40 px in: the canvas grew by 40 each side)
+# 落合 2026-12-02 (the coffee text on the cards): the goddess moves 70 px right, towards her frame's outer side, so the
+# narrow column on her left (the way she looks) takes her card's text, mirroring the column right of Dionysus
+NUDGE = {'urn_goddess': 70}
+def fig_xy(n, x0, y0, bw, bh, w, h):
+    """where a figure sits inside its frame: centred, standing on the row's line, then nudged"""
+    return x0 + (bw - w) // 2 + NUDGE.get(n, 0), y0 + bh - PAD - 3 - h
 PANELS = [   # name, which row, which side ('full', 'left', 'right')
     ('apollo', 0, 'full'),
     ('dionysus', 1, 'left'), ('urn_goddess', 1, 'right'),
@@ -163,8 +169,7 @@ def compose(base):
         sl = (slice(y0, y0 + bh), slice(a, b))
         base[sl] = np.clip(base[sl].astype(np.float32) * frame_ratio(bw, bh)[:, a - x0:b - x0, None], 0, 255)
         al, shade = figs[n]; h, w = al.shape
-        px = x0 + (bw - w) // 2
-        py = y0 + bh - PAD - 3 - h                                  # standing on the same line inside each row's frames
+        px, py = fig_xy(n, x0, y0, bw, bh, w, h)                    # standing on the same line inside each row's frames
         fs = (slice(py, py + h), slice(px, px + w))
         paper = base[fs].astype(np.float32)
         base[fs] = np.clip(paper * (1 - al[..., None]) + paper * shade[..., None] * al[..., None], 0, 255)

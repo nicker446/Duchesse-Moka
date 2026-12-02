@@ -113,8 +113,8 @@ STATIONS = [
     {'name': 'pile', 'anchor': 400, 'rows': (0, 1276), 'entry': [(583, 712)], 'exit': [(583, 800)]},
     {'name': 'apollo', 'anchor': 900, 'rows': (1276, KEEP), 'entry': [(643, 1341)], 'exit': [(612, 1452), (872, 1468)]},
     {'name': 'middle', 'anchor': 1600, 'rows': (KEEP, ath_top),
-     'entry': [to_phone('dionysus', 449, 1937), to_phone('urn_goddess', 794, 1958)],
-     'exit': [to_phone('dionysus', 405, 2080), to_phone('urn_goddess', 801, 2040)]},
+     'entry': [to_phone('dionysus', 449, 1937), to_phone('urn_goddess', 794 + pf.NUDGE.get('urn_goddess', 0), 1958)],
+     'exit': [to_phone('dionysus', 405, 2080), to_phone('urn_goddess', 801 + pf.NUDGE.get('urn_goddess', 0), 2040)]},
     {'name': 'athena', 'anchor': 2050, 'rows': (ath_top, HP), 'entry': [to_phone('athena', 469, 2681)], 'exit': [to_phone('athena', 469, 2681)]},
 ]
 rng = np.random.default_rng(7)

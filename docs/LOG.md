@@ -675,3 +675,22 @@
   - 光泽最多把石膏往光泽颜色推一半，不会超过；
   - 默认值调低：石膏亮度 1.04 → 1.02，光泽强度 0.3 → 0.25，光泽集中 24 → 18，平时光泽 0.3 → 0.25，明暗起伏 0.6 → 0.5，光泽颜色 #fff4e2 → #fdf6ea。
   - 本地 1440×900 测量箱子正面（鼠标停在中间）：修前 33% 的像素亮到 250 以上（接近纯白），修后 0.7%；平均亮度 230 → 210。没有页面报错。对比截图 `docs/v81_chest_gloss_softer.jpg`（左修前，右修后，鼠标都停在箱子正面中间）。
+- **选择页 v32（四张卡片写上咖啡介绍）**：落合要求用古典英文手写体，在下面四张卡片上写简单的咖啡介绍（每位希腊神明代表一种咖啡风味）。字放在好看的位置，构图像名片；平时和纸一样颜色、像大理石一样凸起；鼠标碰到字时，和最上面的品牌字效果一样。
+  - 字体：Snell Roundhand（macOS 自带的英式圆体手写体）。名字用最粗的 Black，其余用 Bold。网页里只放渲染好的图片，不放字体文件。
+  - 排版（每张卡）：名字 → 一条两头渐细、中间有小菱形的细线 → 副标题 → 三四行风味。文案是我写的初稿，落合可以换成真实产品描述，改 `tools/make_card_text.py` 里的 `CARDS` 后重新生成：
+    - Apollo · The Sunlit Roast：Bright citrus, white blossom and wild honey; a clear, golden finish.
+    - Dionysus · Wine-Dark Roast：Ripe red grape, black cherry & cacao, held in balance.
+    - Demeter · Harvest Roast：Toasted hazelnut, brown sugar & warm caramel, round & generous.（拿陶罐的女神原来没有名字，我按「丰收」定为 Demeter。）
+    - Athena · The Deep Roast：Dark chocolate, roasted almond & a long, steady finish.
+  - 位置：Apollo 在右侧，咖啡豆下方的空白处。Dionysus 在他长袍右边、天平下方。Athena 在左侧，她脸朝向的那边。
+  - **改动了女神的位置**：她原来居中，左右都只剩约 75 像素，放不下字。我把她往右移了 70 像素，让左边空出一列放字，和 Dionysus 那一列左右对称。她身上落合画的金色（陶罐、发带）跟着一起移动，金色流动的起止点也一起改了。改法在 `tools/place_figures.py` 的 `NUDGE`；重新生成 base / cardfx / gold，手机版的图没有变化（手机版本来就居中重排）。
+  - 浮雕和悬停：新增 `tools/make_card_text.py`，生成 `site/cardtext/`。每块字有两张图：一张是静止时的样子（底下的纸加上凸起字的明暗和右下方的软阴影，光从左上来，和浮雕一致）；另一张是字的法线和字形。网页里新增 `tools/card_text.html`，四块字共用一个 WebGL 渲染器。
+    - 平时是凸起的纸。
+    - 碰到字：用品牌字同一套哑光金着色（颗粒、缎面光、少量闪点），慢慢浮起，并朝鼠标方向倾斜。参数直接读品牌字的设置，调色面板里调品牌字时，卡片上的字也跟着变。
+    - 鼠标离开那块字的范围后回到纸面。
+    - 字跟着卡片一起浮现，在人物出来之后才显出来；开场空白页上没有字。
+  - 手机版：中间两张卡的字跟人物一样放大 1.5 倍，放在人物旁边；Apollo 和 Athena 与电脑版相同。手机屏幕小，字比较小。
+  - 测试（本地 Playwright）：
+    - 电脑 1440×900：开场后滚到每张卡，字都在空白处，离人物和边框至少 14 像素；鼠标放到 Apollo、Dionysus、Athena 的字上，字变金、浮起；没有页面报错。
+    - 手机 390×844 触屏：四块字都在，位置正确；没有页面报错。没有在真手机上测。
+  - 截图 `docs/v82_card_coffee_text.jpg`：左上平时，右上鼠标碰到 Apollo；左下 Dionysus 变金、Demeter 平时；右下 Athena 变金。

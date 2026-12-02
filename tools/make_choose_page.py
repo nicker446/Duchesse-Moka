@@ -1341,7 +1341,13 @@ for a, b in [
 ]:
     assert panel.count(a) == 1, a[:60]
     panel = panel.replace(a, b)
-src += '\n' + panel + '\n' + (root / 'tools/chest_editor.html').read_text()
+# ---------- the coffee on each card (落合 2026-12-02): raised paper letters beside each figure, the crest's gold under the pointer ----------
+# pictures from tools/make_card_text.py; the letters come up with their panel, so the panels' progress is shared
+a = "window.DM_SEQ = { begin, reset, setMode, "
+assert src.count(a) == 1
+src = src.replace(a, a + "get prog() { return SEQ.prog; }, ")
+cardtext = (root / 'tools/card_text.html').read_text().replace('@CARDTEXT@', (S / 'cardtext/text.json').read_text())
+src += '\n' + panel + '\n' + (root / 'tools/chest_editor.html').read_text() + '\n' + cardtext
 (S / 'choose.html').write_text(src)
 head = '<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body>'
 (S / 'choose_preview.html').write_text(head + src + '</body></html>')

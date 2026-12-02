@@ -68,6 +68,10 @@ if __name__ == '__main__':
     if painted:
         pa = np.asarray(Image.open(painted[-1]).convert('RGBA'))[..., 3].astype(np.float32) / 255
         assert pa.shape == (H - 1276, W), pa.shape
+        # the goddess was painted where she stood before she was nudged (place_figures.NUDGE): her panel's painting moves with her
+        for n, dx in pf.NUDGE.items():
+            x0, y0, bw, bh = P[n]['px']; r0, r1 = y0 - 1276, y0 + bh - 1276
+            pa[r0:r1, x0 + dx:x0 + bw] = pa[r0:r1, x0:x0 + bw - dx].copy(); pa[r0:r1, x0:x0 + dx] = 0
         gold[1276:] = pa
         print('using', painted[-1].name)
     np.save(root / 'build/gold_mask.npy', gold)
@@ -75,20 +79,21 @@ if __name__ == '__main__':
 
 # ---------- the stations, the order the gold fills and leaves each one, the streams between them ----------
 # relief pixels. Anchors: the scroll position (top of the screen, in relief rows) at which each station holds the gold.
+GN = pf.NUDGE.get('urn_goddess', 0)                         # the goddess's points move with her
 STATIONS = [
     {'name': 'crest', 'anchor': 0},
     {'name': 'pile', 'anchor': 400, 'rows': (0, 1276), 'entry': [(583, 712)], 'exit': [(583, 800)]},
     {'name': 'apollo', 'anchor': 900, 'rows': (1276, 1796), 'entry': [(643, 1341)], 'exit': [(612, 1452), (872, 1468)]},
-    {'name': 'middle', 'anchor': 1600, 'rows': (1796, 2476), 'entry': [(449, 1937), (794, 1958)], 'exit': [(405, 2080), (801, 2040)]},
+    {'name': 'middle', 'anchor': 1600, 'rows': (1796, 2476), 'entry': [(449, 1937), (794 + GN, 1958)], 'exit': [(405, 2080), (801 + GN, 2040)]},
     {'name': 'athena', 'anchor': 2050, 'rows': (2476, 3050), 'entry': [(469, 2681)], 'exit': [(469, 2681)]},
 ]
 STREAMS = [   # from station k to k+1: one or two pours, each a few control points (smoothed in the page)
     [[(583, 366), (583, 470), (583, 600), (583, 712)]],
     [[(583, 800), (583, 1000), (586, 1185), (603, 1262), (630, 1310), (643, 1341)]],
     [[(612, 1452), (566, 1600), (505, 1760), (462, 1880), (449, 1937)],
-     [(872, 1468), (862, 1620), (832, 1780), (806, 1900), (794, 1958)]],
+     [(872, 1468), (862 + GN // 3, 1620), (832 + GN * 2 // 3, 1780), (806 + GN, 1900), (794 + GN, 1958)]],
     [[(405, 2080), (418, 2300), (448, 2500), (469, 2681)],
-     [(801, 2040), (762, 2250), (624, 2480), (505, 2640), (469, 2681)]],
+     [(801 + GN, 2040), (762 + GN, 2250), (624, 2480), (505, 2640), (469, 2681)]],
 ]
 
 def flow_order(mask, pts, rng, downhill=True):
