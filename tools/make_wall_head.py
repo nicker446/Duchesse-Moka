@@ -57,8 +57,8 @@ def light(height, unit, blur):
     phone item look the same on screen. Returns the ratio to the bare paper, the coverage and the normal."""
     k = unit / 2
     h = cv2.GaussianBlur(height, (0, 0), blur * k)
-    hx = cv2.Sobel(h, cv2.CV_32F, 1, 0, ksize=3) / 8 * 6.0 / k
-    hy = cv2.Sobel(h, cv2.CV_32F, 0, 1, ksize=3) / 8 * 6.0 / k
+    hx = cv2.Sobel(h, cv2.CV_32F, 1, 0, ksize=3) / 8 * 6.0 * k     # (the same slope per css px at any scale)
+    hy = cv2.Sobel(h, cv2.CV_32F, 0, 1, ksize=3) / 8 * 6.0 * k
     nx, ny, nz = -hx, hy, np.ones_like(h); n = np.sqrt(nx * nx + ny * ny + nz * nz); nx, ny, nz = nx / n, ny / n, nz / n
     L = np.array([-0.5, 0.6, 0.65]); L /= np.linalg.norm(L)
     s = nx * L[0] + ny * L[1] + nz * L[2] - L[2]
@@ -69,9 +69,35 @@ def light(height, unit, blur):
     cover = cv2.GaussianBlur(cv2.dilate(np.maximum(cover, np.clip(height, 0, 1)), np.ones((3, 3), np.uint8)), (0, 0), 1.2 * k)
     return ratio, np.clip(cover, 0, 1), nx, ny
 
-def save(name, height, gold, band, x, y, unit, blur=0.7):
+def emboss(a, unit, bevel=1.2, k=0.95, ao=0.14, rim=0.6):
+    """落合 2026-12-04 ("要浮雕凸出来的感觉，不是飘起来；阴影太死，像黑字"): letters raised out of the paper. The face is the
+    paper itself; round it a rounded bevel (from the distance to the letter's edge), lit from the upper left like the
+    carving; at its foot only a faint ambient shade, no cast shadow. unit = item px per css px."""
+    bw = bevel * unit
+    inside = cv2.distanceTransform((a > 0.5).astype(np.uint8), cv2.DIST_L2, 5) + a - 0.5
+    h = np.clip(inside / bw, 0, 1); h = h * h * (3 - 2 * h)
+    h = cv2.GaussianBlur(h, (0, 0), 0.35 * unit)
+    hx = cv2.Sobel(h, cv2.CV_32F, 1, 0, ksize=3) / 8 * bw * 0.9
+    hy = cv2.Sobel(h, cv2.CV_32F, 0, 1, ksize=3) / 8 * bw * 0.9
+    nx, ny, nz = -hx, hy, np.ones_like(h); n = np.sqrt(nx * nx + ny * ny + nz * nz); nx, ny, nz = nx / n, ny / n, nz / n
+    L = np.array([-0.5, 0.6, 0.65]); L /= np.linalg.norm(L)
+    sh = nx * L[0] + ny * L[1] + nz * L[2] - L[2]
+    ratio = 1 + k * sh + rim * np.clip(sh, 0, None)
+    M = np.float32([[1, 0, .5 * unit], [0, 1, .8 * unit]])
+    occ = cv2.GaussianBlur(cv2.warpAffine(a, M, (a.shape[1], a.shape[0])), (0, 0), 1.1 * unit) * (1 - a)
+    ratio = np.clip(ratio * (1 - ao * occ), 0.8, 1.06)
+    cover = np.clip(np.abs(ratio - 1) * 60, 0, 1)
+    cover = cv2.GaussianBlur(cv2.dilate(np.maximum(cover, a), np.ones((3, 3), np.uint8)), (0, 0), .6 * unit)
+    return ratio, np.clip(cover, 0, 1), nx, ny
+
+def save(name, height, gold, band, x, y, unit, blur=0.7, shaded=None, letters=()):
     """an item whose height map (SS px per relief px) has its top-left corner at relief (x, y) on the strip"""
-    ratio, cover, nx, ny = light(height, unit, blur)
+    ratio, cover, nx, ny = shaded if shaded else light(height, unit, blur)
+    for (a, X, Y, bv) in letters:                                      # embossed letters laid on a carved object
+        r2, c2, nx2, ny2 = emboss(a, unit, bevel=bv); hh, ww = a.shape; sl = np.s_[Y:Y + hh, X:X + ww]
+        m = np.clip(c2 * 1.5, 0, 1)
+        ratio[sl] = ratio[sl] * r2; cover[sl] = np.maximum(cover[sl], c2)
+        nx[sl] = nx[sl] * (1 - m) + nx2 * m; ny[sl] = ny[sl] * (1 - m) + ny2 * m
     H, W = height.shape; w, h = math.ceil(W / SS), math.ceil(H / SS)
     pad = lambda m, v=0.0: np.pad(m, ((0, h * SS - H), (0, w * SS - W)), constant_values=v)
     ratio, cover, nx, ny, gold = pad(ratio, 1), pad(cover), pad(nx), pad(ny), pad(gold)
@@ -83,9 +109,10 @@ def save(name, height, gold, band, x, y, unit, blur=0.7):
     Image.fromarray(np.clip(fx + .5, 0, 255).astype(np.uint8)).save(OUT / f'{name}_fx.png', optimize=True)
     return [xi, yi, w, h]
 
-def word_item(name, t, size, x, cy, band, unit, font=SNELL, face=0, track=0, depth=1.0):
+def word_item(name, t, size, x, cy, band, unit, font=SNELL, face=2, track=0, depth=1.0, bevel=1.2):
     a = draw_text(t, size, font, face, track)                         # (the ink starts 5 relief px in)
-    return save(name, a * depth, a, band, x - 5, cy - a.shape[0] / SS / 2, unit), a.shape[1] / SS - 10
+    sh = emboss(a, unit, bevel=bevel, k=0.95 * depth, ao=0.14 * depth)
+    return save(name, a, a, band, x - 5, cy - a.shape[0] / SS / 2, unit, shaded=sh), a.shape[1] / SS - 10
 
 def seal_item(name, d, x, y, band, unit, icon='user'):
     k = SS * DRAW; o = 6 * k; R = d * k / 2; c = o + R; size = int(d * k + 2 * o)
@@ -118,32 +145,35 @@ def ticket_item(name, w, h, stub, x, y, band, unit, count='00'):
     while yy < o + h * k - n - 2.4 * u: dh.ellipse([sx - .9 * u, yy - .9 * u, sx + .9 * u, yy + .9 * u], fill=255); yy += 3.3 * u
     dn = lambda im: cv2.resize(np.asarray(im).astype(np.float32) / 255, (W // DRAW, H // DRAW), interpolation=cv2.INTER_AREA)
     ln = dn(lines); hgt = dn(plate) * 0.24 + ln * 0.45 - dn(holes) * 0.4
-    gold = ln.copy()
-    def put(a, cx, cy):
+    gold = ln.copy(); letters = []
+    def put(a, cx, cy, bv=1.2):
         Hh, Ww = a.shape; X = int(cx - Ww / 2); Y = int(cy - Hh / 2)
-        hgt[Y:Y + Hh, X:X + Ww] += a * 0.55; gold[Y:Y + Hh, X:X + Ww] = np.maximum(gold[Y:Y + Hh, X:X + Ww], a)
-    put(draw_text('Cart', 22 * h / 46, SNELL, 0), (o / DRAW) + (w - stub) * SS / 2, (o / DRAW) + h * SS / 2 + 1 * SS * h / 46)
-    put(draw_text(count, 17 * h / 46, DIDOT, 0), (o / DRAW) + (w - stub) * SS + stub * SS / 2, (o / DRAW) + h * SS / 2 + 1 * SS * h / 46)
-    return save(name, hgt, gold, band, x - 6, y - 6, unit, blur=.8)
+        gold[Y:Y + Hh, X:X + Ww] = np.maximum(gold[Y:Y + Hh, X:X + Ww], a); letters.append((a, X, Y, bv))
+    put(draw_text('Cart', 22 * h / 46, SNELL, 2), (o / DRAW) + (w - stub) * SS / 2, (o / DRAW) + h * SS / 2 + 1 * SS * h / 46)
+    put(draw_text(count, 17 * h / 46, DIDOT, 2), (o / DRAW) + (w - stub) * SS + stub * SS / 2, (o / DRAW) + h * SS / 2 + 1 * SS * h / 46, .7)
+    return save(name, hgt, gold, band, x - 6, y - 6, unit, blur=.8, letters=letters)
 
 if __name__ == '__main__':
     OUT.mkdir(exist_ok=True)
     meta = {'W': 1166}
     # desktop: the relief is shown about 1.084 css px per relief px at 1440 x 900, so 1 css px is 0.922 relief px
-    q = 1 / 1.0843; unit = SS / q                       # item px per css px
+    q = 1 / 1.0843; unit = SS * q                       # item px per css px (q = relief px per css px)
     HB = 72; band = strip('base.jpg', HB); cv2.imwrite(str(OUT / 'band.jpg'), band.astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 90])
+    # 落合 2026-12-04 ("刚进入网站时标头条那块白一块"): the opening shows the blank relief, a shade darker; the strip has one too
+    cv2.imwrite(str(OUT / 'band_blank.jpg'), strip('base_blank.jpg', HB).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 90])
     items, cy, L, R = {}, 40, 31, 1135
     x = L
     for t in ['Coffee', 'Gift', 'Story', 'Salon']:
-        box, wpx = word_item(t.lower(), t, 26 * q, x, cy, band, unit)
+        box, wpx = word_item(t.lower(), t, 25 * q, x, cy, band, unit)
         items[t.lower()] = box; x += wpx + 40 * q
-    items['lang'], _ = word_item('lang', 'JP / EN', 11.5 * q, R - 262 * q, cy + 1 * q, band, unit, DIDOT, 0, track=2.6 * q, depth=.55)
+    items['lang'], _ = word_item('lang', 'JP · EN', 13 * q, R - 266 * q, cy + 1 * q, band, unit, DIDOT, 2, track=2.4 * q, depth=.9, bevel=.55)
     items['account'] = seal_item('account', 44 * q, R - 174 * q, cy - 22 * q, band, unit)
     items['cart'] = ticket_item('cart', 120 * q, 46 * q, 37 * q, R - 120 * q, cy - 23 * q, band, unit)
     meta['desk'] = {'H': HB, 'items': items}
     # phone: 1 css px is 3 relief px (the relief is 1166 wide on a 390 px screen)
-    q = 1166 / 390; unit = SS / q
+    q = 1166 / 390; unit = SS * q
     HBp = 126; band_p = strip('base_p.jpg', HBp); cv2.imwrite(str(OUT / 'band_p.jpg'), band_p.astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 90])
+    cv2.imwrite(str(OUT / 'band_blank_p.jpg'), strip('base_blank_p.jpg', HBp).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 90])
     cyp = HBp / 2
     meta['phone'] = {'H': HBp, 'items': {
         'menu': seal_item('menu_p', 36 * q, 16 * q, cyp - 18 * q, band_p, unit, icon='menu'),
