@@ -17,9 +17,13 @@ CREST = [373, 153, 420, 294]   # the crest's box on the relief (from the page's 
 
 def main():
     OUT.mkdir(exist_ok=True)
+    # 落合 2026-12-04: the desk works on the relief as it first was (build/pre_layout/, kept by tools/apply_layout.py); what
+    # she saves is the whole layout from there, so it opens on the site as it is now and saving again never adds twice
+    pre = root / 'build/pre_layout'
     base = cv2.imread(str(S / 'base.jpg')).astype(np.float32)
+    if (pre / 'base_plain.jpg').exists(): base[:FH] = cv2.imread(str(pre / 'base_plain.jpg')).astype(np.float32)[:FH]
     blank = cv2.imread(str(S / 'base_blank.jpg')).astype(np.float32)
-    mask = cv2.imread(str(S / 'mask.jpg'))
+    mask = cv2.imread(str(pre / 'mask.jpg' if (pre / 'mask.jpg').exists() else S / 'mask.jpg'))
     obj = (mask[..., 2] > 128).astype(np.float32)
     obj = cv2.GaussianBlur(cv2.dilate(obj, np.ones((3, 3), np.uint8)), (0, 0), 1.0)
     cv2.imwrite(str(OUT / 'paper.jpg'), blank[:BOT].astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 88])

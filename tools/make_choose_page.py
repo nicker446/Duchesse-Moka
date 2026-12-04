@@ -1371,6 +1371,28 @@ src += '\n' + (root / 'tools/wall_head.html').read_text().replace('@WALLHEAD@', 
 src += '\n' + (root / 'tools/ja_notes.html').read_text()
 # 落合 2026-12-04: the product sheet, opened by clicking a card's words (first: Apollo)
 src += '\n' + (root / 'tools/product.html').read_text()
+# 落合 2026-12-04, the layout desk: the figures and the chest scaled and moved (tools/layout_params.py, fixed into the maps by
+# tools/apply_layout.py); the opening's three wake points move with them; the crest's size is hers
+import layout_params as _lp
+for (x, y) in [(583, 470), (330, 560), (830, 470)]:
+    nx, ny = _lp.T(x, y)
+    a = f'{x} / 1166, 1 - {y} / (window.DM_RH)'
+    assert src.count(a) == 1, a
+    src = src.replace(a, f'{nx:.0f} / 1166, 1 - {ny:.0f} / (window.DM_RH)')
+a = 'const CP_DEFAULTS = { size: 0.89,'
+assert src.count(a) == 1
+src = src.replace(a, f'const CP_DEFAULTS = {{ size: {_lp.CREST_SIZE},')
+a = 'const BOX = { cx: 50, cy: 250 / window.DM_RH * 100,'
+assert src.count(a) == 1
+src = src.replace(a, f'const BOX = {{ cx: 50, cy: {300 + _lp.P["crestY"]} / window.DM_RH * 100,')      # (the desk's crest centre, row 300 + crestY)
+# the chest outline saved in the page's database (chest editor) was drawn before the move: it moves the same way on loading
+a = "im.onload = () => { mctx.clearRect(0, 0, C.W, C.H); mctx.drawImage(im, 0, 0); C.changed();"
+assert src.count(a) == 1
+_m = _lp.affine()
+src = src.replace(a, "im.onload = () => { mctx.clearRect(0, 0, C.W, C.H); mctx.save(); if (!v.layout) mctx.setTransform(%s, 0, 0, %s, %s, %s); mctx.drawImage(im, 0, 0); mctx.restore(); C.changed();" % (_m[0][0], _m[1][1], _m[0][2], _m[1][2]))
+a = "await db.doc('chest/mask').set({ asset: up.id, savedAt: new Date().toISOString(), w: C.W, h: C.H });"
+assert src.count(a) == 1
+src = src.replace(a, "await db.doc('chest/mask').set({ asset: up.id, savedAt: new Date().toISOString(), w: C.W, h: C.H, layout: %s });" % json.dumps(_lp.P['savedAt']))
 # 落合 2026-12-04 ("产品展示页面弹出非常卡"): while a product sheet covers the wall, the wall stops drawing (window.DM_PAUSE)
 for a, b in [("    if (!visible) return;\n    if (loaded < (MOBILE ? 3 : 10)) return;", "    if (!visible || window.DM_PAUSE) return;\n    if (loaded < (MOBILE ? 3 : 10)) return;"),
              ("    if (!visible || loaded < 2) return;", "    if (!visible || loaded < 2 || window.DM_PAUSE) return;")]:

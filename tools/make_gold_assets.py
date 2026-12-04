@@ -5,6 +5,8 @@
 #   site/cards/gold.json   the stations (their scroll anchors and pour points) and the streams between them, in relief pixels
 # Masks of the parts are drawn on the original figure pictures (polygons and rings over the figure's own alpha).
 # Run after tools/make_card_assets.py.
+import sys as _sys, pathlib as _pl; _sys.path.insert(0, str(_pl.Path(__file__).resolve().parent)); import layout_params as _lp
+_LT = lambda x, y: tuple(int(round(v)) for v in _lp.T(x, y))
 import json, pathlib, numpy as np, cv2
 from PIL import Image
 from scipy import ndimage as nd
@@ -82,7 +84,7 @@ if __name__ == '__main__':
 GN = pf.NUDGE.get('urn_goddess', 0)                         # the goddess's points move with her
 STATIONS = [
     {'name': 'crest', 'anchor': 0},
-    {'name': 'pile', 'anchor': 400, 'rows': (0, 1276), 'entry': [(583, 712)], 'exit': [(583, 800)]},
+    {'name': 'pile', 'anchor': 400, 'rows': (0, 1276), 'entry': [_LT(583, 712)], 'exit': [_LT(583, 800)]},   # (moved with the figures, tools/layout_params.py)
     {'name': 'apollo', 'anchor': 900, 'rows': (1276, 1796), 'entry': [(643, 1341)], 'exit': [(612, 1452), (872, 1468)]},
     {'name': 'middle', 'anchor': 1600, 'rows': (1796, 2476), 'entry': [(449, 1937), (794 + GN, 1958)], 'exit': [(405, 2080), (801 + GN, 2040)]},
     {'name': 'athena', 'anchor': 2050, 'rows': (2476, 3050), 'entry': [(469, 2681)], 'exit': [(469, 2681)]},
