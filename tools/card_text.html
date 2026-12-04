@@ -172,22 +172,27 @@
       if (b.lift < 0.0005 && b.hoverT === 0) b.lift = 0;
       const moving = b.gold !== g0 || b.lift !== l0 || b.gold > 0 || b.lift > 0;
       if (!onScreen || (!moving && s === b.show && !b.dirty)) continue;
-      b.show = s; b.dirty = false;
-      const rotY = b.tx * 24 * CP.tilt * b.lift, rotX = -b.ty * 18 * CP.tilt * b.lift;
-      b.cv.style.transform = b.lift ? `translateY(${(-CP.lift * b.lift).toFixed(2)}%) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale(${(1 + CP.grow * b.lift).toFixed(4)})` : '';
-      const W = b.cv.width, H = b.cv.height;
-      if (renderer.domElement.width !== W || renderer.domElement.height !== H) renderer.setSize(W, H, false);
-      const u = mat.uniforms;
-      u.uRest.value = b.tRest; u.uFx.value = b.tFx; u.uRes.value.set(W, H); u.uAspect.value = b.aspect;
-      u.uGold.value = b.gold; u.uLift.value = b.lift; u.uShow.value = s;
-      u.uTilt.value.set(b.tx * b.lift, -b.ty * b.lift); u.uLight.value.set(b.lx, 1 - b.ly);
-      u.uTone.value = CP.tone; u.uGrain.value = CP.grain; u.uSatin.value = CP.satin; u.uSparkle.value = CP.sparkle;
-      renderer.render(scene, camera);
-      b.ctx.clearRect(0, 0, W, H);
-      b.ctx.drawImage(renderer.domElement, 0, 0);
+      draw(b, s, CP);
     }
+  }
+  // one block onto its canvas: lifted and leaning as the crest is, gold by b.gold. Shared with the header on the wall.
+  function draw(b, s, CP, liftScale = 1) {
+    b.show = s; b.dirty = false;
+    const rotY = b.tx * 24 * CP.tilt * b.lift, rotX = -b.ty * 18 * CP.tilt * b.lift;
+    b.cv.style.transform = b.lift ? `translateY(${(-CP.lift * liftScale * b.lift).toFixed(2)}%) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale(${(1 + CP.grow * liftScale * b.lift).toFixed(4)})` : '';
+    const W = b.cv.width, H = b.cv.height;
+    if (renderer.domElement.width !== W || renderer.domElement.height !== H) renderer.setSize(W, H, false);
+    const u = mat.uniforms;
+    u.uRest.value = b.tRest; u.uFx.value = b.tFx; u.uRes.value.set(W, H); u.uAspect.value = b.aspect;
+    u.uGold.value = b.gold; u.uLift.value = b.lift; u.uShow.value = s;
+    u.uTilt.value.set(b.tx * b.lift, -b.ty * b.lift); u.uLight.value.set(b.lx, 1 - b.ly);
+    u.uTone.value = CP.tone; u.uGrain.value = CP.grain; u.uSatin.value = CP.satin; u.uSparkle.value = CP.sparkle;
+    renderer.render(scene, camera);
+    b.ctx.clearRect(0, 0, W, H);
+    b.ctx.drawImage(renderer.domElement, 0, 0);
   }
   requestAnimationFrame(frame);
   window.DM_CARDTEXT = { blocks };
+  window.DM_TEXTGL = { loader, draw };
 })();
 </script>

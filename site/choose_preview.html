@@ -2336,23 +2336,175 @@ body.painting .relief { cursor: none !important; }
       if (b.lift < 0.0005 && b.hoverT === 0) b.lift = 0;
       const moving = b.gold !== g0 || b.lift !== l0 || b.gold > 0 || b.lift > 0;
       if (!onScreen || (!moving && s === b.show && !b.dirty)) continue;
-      b.show = s; b.dirty = false;
-      const rotY = b.tx * 24 * CP.tilt * b.lift, rotX = -b.ty * 18 * CP.tilt * b.lift;
-      b.cv.style.transform = b.lift ? `translateY(${(-CP.lift * b.lift).toFixed(2)}%) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale(${(1 + CP.grow * b.lift).toFixed(4)})` : '';
-      const W = b.cv.width, H = b.cv.height;
-      if (renderer.domElement.width !== W || renderer.domElement.height !== H) renderer.setSize(W, H, false);
-      const u = mat.uniforms;
-      u.uRest.value = b.tRest; u.uFx.value = b.tFx; u.uRes.value.set(W, H); u.uAspect.value = b.aspect;
-      u.uGold.value = b.gold; u.uLift.value = b.lift; u.uShow.value = s;
-      u.uTilt.value.set(b.tx * b.lift, -b.ty * b.lift); u.uLight.value.set(b.lx, 1 - b.ly);
-      u.uTone.value = CP.tone; u.uGrain.value = CP.grain; u.uSatin.value = CP.satin; u.uSparkle.value = CP.sparkle;
-      renderer.render(scene, camera);
-      b.ctx.clearRect(0, 0, W, H);
-      b.ctx.drawImage(renderer.domElement, 0, 0);
+      draw(b, s, CP);
     }
+  }
+  // one block onto its canvas: lifted and leaning as the crest is, gold by b.gold. Shared with the header on the wall.
+  function draw(b, s, CP, liftScale = 1) {
+    b.show = s; b.dirty = false;
+    const rotY = b.tx * 24 * CP.tilt * b.lift, rotX = -b.ty * 18 * CP.tilt * b.lift;
+    b.cv.style.transform = b.lift ? `translateY(${(-CP.lift * liftScale * b.lift).toFixed(2)}%) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale(${(1 + CP.grow * liftScale * b.lift).toFixed(4)})` : '';
+    const W = b.cv.width, H = b.cv.height;
+    if (renderer.domElement.width !== W || renderer.domElement.height !== H) renderer.setSize(W, H, false);
+    const u = mat.uniforms;
+    u.uRest.value = b.tRest; u.uFx.value = b.tFx; u.uRes.value.set(W, H); u.uAspect.value = b.aspect;
+    u.uGold.value = b.gold; u.uLift.value = b.lift; u.uShow.value = s;
+    u.uTilt.value.set(b.tx * b.lift, -b.ty * b.lift); u.uLight.value.set(b.lx, 1 - b.ly);
+    u.uTone.value = CP.tone; u.uGrain.value = CP.grain; u.uSatin.value = CP.satin; u.uSparkle.value = CP.sparkle;
+    renderer.render(scene, camera);
+    b.ctx.clearRect(0, 0, W, H);
+    b.ctx.drawImage(renderer.domElement, 0, 0);
   }
   requestAnimationFrame(frame);
   window.DM_CARDTEXT = { blocks };
+  window.DM_TEXTGL = { loader, draw };
+})();
+</script>
+
+<!-- ===== the header on the wall (落合 2026-12-04, design board v6; pictures from tools/make_wall_head.py) =====
+     A strip of the same paper above the relief; on it the words and the two small objects are carved: the paper raised at
+     rest, the cards' gold when chosen (the card text's own renderer, window.DM_TEXTGL). It is part of the wall: it scrolls
+     away with it, and it waits until the crest has been touched. Added by tools/make_choose_page.py. -->
+<style>
+.wallhead { position: relative; z-index: 2; flex: none; margin: 0 auto; max-width: 100%;
+  width: min(100%, calc(100vh * 1166 / 830)); width: min(100%, calc(100dvh * 1166 / 830)); aspect-ratio: 1166 / 72;
+  background: var(--wall, #ece7e4) url("wallhead/band.jpg") center / 100% 100% no-repeat; }
+@media (max-width: 820px) { .wallhead { width: 100%; aspect-ratio: 1166 / 126; background-image: url("wallhead/band_p.jpg"); } }
+.wh-item { all: unset; position: absolute; cursor: pointer; perspective: 600px; -webkit-tap-highlight-color: transparent; }
+.wh-item canvas, .wh-item img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; transform-origin: 50% 55%; will-change: transform; }
+.wh-item:focus-visible { outline: 1px solid rgba(184, 145, 74, .8); outline-offset: 3px; border-radius: 3px; }
+.wh-item.waiting { pointer-events: none; }
+.wh-toast { position: absolute; top: 92%; z-index: 3; transform: translate(-50%, -4px); opacity: 0; pointer-events: none; white-space: nowrap;
+  padding: 8px 16px 7px; border-radius: 3px; background: #f4f0ec url("products/paper.jpg") 0 0 / 256px;
+  font: 12px/1.4 var(--ja-mincho, serif); letter-spacing: .1em; color: #6a6056;
+  box-shadow: 0 8px 18px -10px rgba(66, 48, 32, .35), -1px -1px 0 rgba(255, 255, 255, .9) inset, 0 0 0 1px rgba(120, 98, 76, .12);
+  transition: opacity .4s ease, transform .4s ease; }
+.wh-toast.on { opacity: 1; transform: translate(-50%, 0); }
+.wh-toast i { font: 700 15px/1 var(--ja-script, cursive); font-style: normal; margin-right: .6em; color: #5f564d; letter-spacing: 0; }
+/* the phone's menu: a sheet of the same paper under the strip */
+.wh-menu { position: absolute; left: 0; right: 0; top: 100%; z-index: 3; padding: 18px 22px 22px; display: none;
+  background: #f2ede9 url("products/paper.jpg") 0 0 / 256px; box-shadow: 0 18px 26px -18px rgba(66, 48, 32, .4); }
+.wh-menu.on { display: block; }
+.wh-menu button { all: unset; display: block; width: 100%; padding: 12px 4px 10px; cursor: pointer; text-align: center;
+  font: 700 30px/1.1 var(--ja-script, cursive); color: #e8e1da; text-shadow: -1px -1px 0 rgba(255,255,255,.95), 1px 1.5px 1.5px rgba(70,52,36,.36);
+  border-top: 1px solid rgba(110, 88, 66, .12); }
+.wh-menu button:first-child { border-top: 0; }
+.wh-menu button:active, .wh-menu button:focus-visible { background: linear-gradient(135deg, #9e7330, #d9b465 30%, #f0d89a 46%, #c4994a 62%, #a47a35);
+  -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; outline: none; }
+</style>
+<script>
+(() => {
+  const LAY = {"W": 1166, "desk": {"H": 72, "items": {"coffee": [26, 23, 63, 34], "gift": [116, 22, 44, 36], "story": [187, 23, 63, 34], "salon": [276, 26, 65, 27], "lang": [888, 32, 60, 18], "account": [969, 14, 53, 53], "cart": [1018, 13, 123, 54]}}, "phone": {"H": 126, "items": {"menu": [42, 3, 120, 120], "cart": [813, 6, 311, 114]}}};
+  const host = document.getElementById('relief');
+  if (!host) return;
+  const PHONE = !!window.DM_PHONE, L = PHONE ? LAY.phone : LAY.desk, RW = LAY.W, RH = L.H, SFX = PHONE ? '_p' : '';
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const band = document.createElement('nav');
+  band.className = 'wallhead'; band.id = 'wallhead'; band.setAttribute('aria-label', 'Menu');
+  host.parentNode.insertBefore(band, host);
+  const NAMES = { coffee: 'Coffee', gift: 'Gift', story: 'Story', salon: 'Salon', lang: 'Japanese / English', account: 'Account', cart: 'Cart', menu: 'Menu' };
+  const GL = window.DM_TEXTGL;
+
+  // ---------- what each one does ----------
+  const toastEl = document.createElement('div'); toastEl.className = 'wh-toast'; toastEl.setAttribute('role', 'status'); band.appendChild(toastEl);
+  let toastT = 0;
+  function toast(b) {
+    const cx = (b.box[0] + b.box[2] / 2) / RW * 100;
+    toastEl.style.left = Math.min(Math.max(cx, PHONE ? 30 : 14), PHONE ? 70 : 86) + '%';
+    toastEl.innerHTML = '<i>Coming soon</i>コンセプトサイトのため、準備中です。';
+    toastEl.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('on'), 2600);
+  }
+  function toCards() {
+    const c = window.DM_CARDTEXT && window.DM_CARDTEXT.blocks[0];
+    const el = c ? c.wrap : host, r = el.getBoundingClientRect();
+    scrollTo({ top: scrollY + r.top - innerHeight * (PHONE ? 0.2 : 0.3), behavior: reduceMotion ? 'auto' : 'smooth' });
+  }
+  function toStory() { const f = document.querySelector('.colophon'); if (f) f.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth' }); }
+  const ACT = { coffee: toCards, story: toStory };
+  // the phone's menu
+  let menu = null;
+  if (PHONE) {
+    menu = document.createElement('div'); menu.className = 'wh-menu';
+    for (const n of ['coffee', 'gift', 'story', 'salon']) {
+      const m = document.createElement('button'); m.type = 'button'; m.lang = 'en'; m.textContent = NAMES[n];
+      m.addEventListener('click', () => { menu.classList.remove('on'); (ACT[n] || (() => toast(blocks.find(b => b.n === 'menu'))))(); });
+      menu.appendChild(m);
+    }
+    band.appendChild(menu);
+    addEventListener('pointerdown', e => { if (menu.classList.contains('on') && !band.contains(e.target)) menu.classList.remove('on'); });
+  }
+
+  // ---------- the carved items ----------
+  const blocks = Object.entries(L.items).map(([n, box]) => {
+    const [x, y, w, h] = box, file = n === 'menu' ? 'menu' : n;
+    const el = document.createElement('button'); el.type = 'button'; el.className = 'wh-item waiting';
+    el.setAttribute('aria-label', NAMES[n]); el.tabIndex = -1;
+    Object.assign(el.style, { left: (100 * x / RW) + '%', top: (100 * y / RH) + '%', width: (100 * w / RW) + '%', height: (100 * h / RH) + '%' });
+    band.appendChild(el);
+    const b = { n, box, el, aspect: w / h, gold: 0, lift: 0, tx: 0, ty: 0, lx: 0.2, ly: -0.4, px: .5, py: .5, hoverT: 0, show: -1, dirty: true, loaded: 0 };
+    const rest = `wallhead/${file}${SFX}.png`, fx = `wallhead/${file}${SFX}_fx.png`;
+    if (GL) {
+      b.cv = document.createElement('canvas'); b.ctx = b.cv.getContext('2d'); el.appendChild(b.cv);
+      const t = url => { const tx = GL.loader.load(url, () => { b.loaded++; b.dirty = true; }); tx.minFilter = THREE.LinearFilter; tx.generateMipmaps = false; return tx; };
+      b.tRest = t(rest); b.tFx = t(fx);
+    } else {                                                           // no WebGL: the raised paper alone
+      const im = new Image(); im.src = rest; im.alt = ''; el.appendChild(im); b.img = im;
+    }
+    const at = e => { const r = el.getBoundingClientRect(); b.px = (e.clientX - r.left) / r.width; b.py = (e.clientY - r.top) / r.height; };
+    el.addEventListener('pointerenter', e => { at(e); b.hoverT = 1; });
+    el.addEventListener('pointermove', at);
+    el.addEventListener('pointerleave', () => { b.hoverT = 0; });
+    el.addEventListener('focus', () => { b.hoverT = 1; }); el.addEventListener('blur', () => { b.hoverT = 0; });
+    el.addEventListener('click', () => {
+      if (n === 'menu') { menu.classList.toggle('on'); return; }
+      (ACT[n] || (() => toast(b)))();
+    });
+    return b;
+  });
+  addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') for (const b of blocks) b.hoverT = 0; });
+
+  function sizeAll() {
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    for (const b of blocks) {
+      if (!b.cv) continue;
+      const r = b.el.getBoundingClientRect(), W = Math.max(1, Math.round(r.width * dpr)), H = Math.max(1, Math.round(r.height * dpr));
+      if (b.cv.width !== W || b.cv.height !== H) { b.cv.width = W; b.cv.height = H; }
+      b.dirty = true;
+    }
+  }
+  addEventListener('resize', sizeAll); sizeAll();
+
+  // ---------- the loop: they appear once the crest has been touched; gold eases in under the pointer ----------
+  const ease = (v, target, rate, dt) => v + (target - v) * (1 - Math.exp(-rate * dt));
+  let last = performance.now(), shown = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min((now - last) / 1000, 0.1); last = now;
+    if (window.DM_PAUSE) return;
+    const I = window.DM_INTRO, waiting = !!I && (I.stage === 'waiting' || I.stage === 'flying');
+    shown = reduceMotion ? (waiting ? 0 : 1) : ease(shown, waiting ? 0 : 1, 3, dt);
+    if (shown < 0.002) shown = 0; if (shown > 0.998) shown = 1;
+    const s = shown * shown * (3 - 2 * shown);
+    const r = band.getBoundingClientRect(), onScreen = r.bottom > -20 && r.top < innerHeight + 20;
+    const CP = window.DM_CREST ? window.DM_CREST.params : { tone: 1, grain: 0.2, satin: 0.38, sparkle: 0.55, lift: 0.7, grow: 0.08, tilt: 1 };
+    for (const b of blocks) {
+      b.el.classList.toggle('waiting', s < 0.5); b.el.tabIndex = s < 0.5 ? -1 : 0;
+      if (s < 0.5) b.hoverT = 0;
+      if (b.img) { b.img.style.opacity = s; continue; }
+      if (b.loaded < 2) continue;
+      const g0 = b.gold, l0 = b.lift;
+      b.gold = ease(b.gold, b.hoverT, 6, dt); b.lift = ease(b.lift, reduceMotion ? 0 : b.hoverT, 7, dt);
+      const ax = Math.max(-0.6, Math.min(0.6, b.px - 0.5)), ay = Math.max(-0.6, Math.min(0.6, b.py - 0.5));
+      b.tx = ease(b.tx, b.hoverT ? ax : 0, 9, dt); b.ty = ease(b.ty, b.hoverT ? ay : 0, 9, dt);
+      b.lx = ease(b.lx, b.hoverT ? b.px : 0.2, 12, dt); b.ly = ease(b.ly, b.hoverT ? b.py : -0.4, 12, dt);
+      if (b.gold < 0.0005 && !b.hoverT) b.gold = 0; if (b.lift < 0.0005 && !b.hoverT) b.lift = 0;
+      const moving = b.gold !== g0 || b.lift !== l0 || b.gold > 0 || b.lift > 0;
+      if (!onScreen || (!moving && s === b.show && !b.dirty)) continue;
+      GL.draw(b, s, CP, 2.2);                                          // a small thing lifts a little further than a big one
+    }
+  }
+  requestAnimationFrame(frame);
+  window.DM_WALLHEAD = { blocks, band };
 })();
 </script>
 
@@ -2630,6 +2782,23 @@ body.painting .relief { cursor: none !important; }
                text: '白い紙に型押しで刻んだアポロンと、金の箔で押した四粒の珈琲豆。指先でなぞると、浮き彫りの起伏がそのまま伝わります。' },
       inside: { en: 'Inside', title: 'ひらけば、<br>二つの朝。', img: 'products/apollo/open.jpg', alt: '箱の中の二つのドリップバッグ',
                text: '箱の中には、ブランドの紋を型押しした二つのドリップバッグ。やわらかな手ざわりの白い袋に、一杯ずつの香りを閉じ込めました。' },
+    },
+    // 落合 2026-12-04: the fourth product
+    athena: {
+      no: 'No. IV', en: 'The Deep Roast', name: 'Athena', kana: 'アテナ　・　深き焙煎',
+      lead: 'ダークチョコレートと<br>ローストアーモンド。<br>長く、揺るぎない余韻。',
+      desc: '知恵の女神に捧げる、深く静かな一杯。カカオの濃さと香ばしいアーモンドが、最後まで揺らぐことなく続きます。',
+      notes: ['ダークチョコレート', 'アーモンド', 'カカオ'],
+      profile: [['酸味', 1], ['甘み', 2], ['コク', 5], ['苦味', 4]],
+      spec: [['焙煎', '深煎り'], ['内容', 'ドリップバッグ 2袋（各 12g）'], ['仕様', '型押しと金箔押しのギフトボックス'], ['淹れ方', 'ハンドドリップ、ミルクとも']],
+      price: 3560,
+      photos: [['products/athena/box.jpg', 'Athena のギフトボックス。横たわる女神の浮き彫りに、金箔の珈琲豆'],
+               ['products/athena/detail.jpg', '金箔押しの珈琲豆と、金の文字の細部'],
+               ['products/athena/open.jpg', '箱をひらいたところ。二つのドリップバッグ']],
+      story: { en: 'Wisdom', title: '知恵の女神が抱く、<br>金の珈琲豆。', img: 'products/athena/detail.jpg', alt: '女神が抱く金箔の珈琲豆',
+               text: '兜をいただく女神が胸に抱くのは、金の箔で押した珈琲豆。深く焙じた豆の、静かな力強さを表しました。' },
+      inside: { en: 'Inside', title: 'ひらけば、<br>深い夜の香り。', img: 'products/athena/open.jpg', alt: '箱の中の二つのドリップバッグ',
+               text: 'ブランドの紋と金の豆を押した二つの袋に、深煎りの一杯ずつを。夜更けにも、ゆっくりと味わえます。' },
     },
     // 落合 2026-12-04: the third product (the card's own name is urn_goddess)
     urn_goddess: {

@@ -1365,6 +1365,8 @@ _NP = [[*_RP[n]['px'], dx] for n, dx in _pf.NUDGE.items()]           # [x0, y0, 
 src = src.replace('@NUDGE@', json.dumps({f'{x0},{y0}': dx for x0, y0, w, h, dx in _NP})).replace('@NUDGE_PANELS@', json.dumps(_NP))
 cardtext = (root / 'tools/card_text.html').read_text().replace('@CARDTEXT@', (S / 'cardtext/text.json').read_text())
 src += '\n' + panel + '\n' + (root / 'tools/chest_editor.html').read_text() + '\n' + cardtext
+# 落合 2026-12-04: the header carved on the wall (tools/make_wall_head.py), drawn with the card text's renderer
+src += '\n' + (root / 'tools/wall_head.html').read_text().replace('@WALLHEAD@', (S / 'wallhead/layout.json').read_text())
 # 落合 2026-12-04: Japanese notes for the Vercel site (a hint under the waiting crest, a colophon below the relief)
 src += '\n' + (root / 'tools/ja_notes.html').read_text()
 # 落合 2026-12-04: the product sheet, opened by clicking a card's words (first: Apollo)

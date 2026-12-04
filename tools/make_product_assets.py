@@ -7,7 +7,7 @@ root = pathlib.Path(__file__).resolve().parent.parent
 A, S = root / 'assets/products', root / 'site/products'
 for d in sorted(p for p in A.iterdir() if p.is_dir()):
     (S / d.name).mkdir(parents=True, exist_ok=True)
-    for f in sorted(d.glob('*.jpg')):
+    for f in sorted(d.glob('*.jpg')):                  # (sub-folders, such as unused/, are not published)
         im = Image.open(f).convert('RGB')
         if im.width > 1600: im = im.resize((1600, round(im.height * 1600 / im.width)), Image.LANCZOS)
         im.save(S / d.name / f.name, quality=86, optimize=True, progressive=True)
