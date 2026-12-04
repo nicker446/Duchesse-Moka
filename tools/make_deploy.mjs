@@ -66,4 +66,31 @@ for (const e of fs.readdirSync(site, { withFileTypes: true })) {
   if (e.isDirectory()) { if (['cards', 'cardtext', 'products', 'wallhead'].includes(e.name)) fs.cpSync(path.join(site, e.name), path.join(out, e.name), { recursive: true }); continue; }
   if (/\.(jpg|png|json)$/.test(e.name)) fs.copyFileSync(path.join(site, e.name), path.join(out, e.name));
 }
+
+// 落合 2026-12-04: on a phone the full desktop page was far too heavy ("一进去完全动不了，加载太慢了"). /pc is now a
+// shell that shows a desktop screen (1440 x 900) scaled to the phone; inside it, pcv/frame.html is the desktop page drawn
+// at 0.75 of its CSS pixels, reading the lighter pictures of site/pc_light/ (tools/make_phone_view.py). The frame sits
+// in its own folder, so its pictures are the light ones; everything else it needs is copied beside them (not the
+// phone layout's own pictures, which the desktop page never reads).
+const pcv = path.join(out, 'pcv');
+const phoneOnly = f => /_p(_fx)?\.[a-z]+$/.test(path.basename(f));
+fs.mkdirSync(pcv);
+for (const e of fs.readdirSync(out, { withFileTypes: true })) {
+  if (e.name === 'pcv' || e.name.endsWith('.html') || phoneOnly(e.name)) continue;
+  fs.cpSync(path.join(out, e.name), path.join(pcv, e.name), { recursive: true, filter: f => !phoneOnly(f) });
+}
+fs.cpSync(path.join(site, 'pc_light'), pcv, { recursive: true });
+const dprA = "Object.defineProperty(window, 'devicePixelRatio', { get: () => 1 });";
+const frame = fs.readFileSync(path.join(out, 'pc.html'), 'utf8');
+if (frame.split(dprA).length !== 2 || frame.split('</body>').length !== 2) throw new Error('pc page not as expected');
+const shim = fs.readFileSync(path.join(site, 'phone_view/shim.html'), 'utf8');
+fs.writeFileSync(path.join(pcv, 'frame.html'), frame.replace(dprA, dprA.replace('=> 1', '=> 0.75')).replace('</body>', shim + '</body>'));
+let shell = fs.readFileSync(path.join(site, 'phone_view/index.html'), 'utf8');
+const shellSwap = (a, b) => { if (shell.split(a).length !== 2) throw new Error('shell: ' + a); shell = shell.replace(a, b); };
+shellSwap('<meta charset="utf-8">', `<!doctype html>\n<html lang="ja">\n<meta charset="utf-8">\n<meta name="description" content="${desc}">\n<meta name="theme-color" content="#f2eeea">`);
+shellSwap('<title>Duchesse Moka · 电脑版（手机看）</title>', `<title>${title}（PC版）</title>`);
+shellSwap('src="desktop.html" title="Duchesse Moka 电脑版"', 'src="pcv/frame.html" title="Duchesse Moka PC版"');
+shellSwap('横过来看画面更大 · 手指按住拖动 = 鼠标移动', '横向きで大きく表示　·　指でなぞると光が動きます');
+shellSwap('const TOP = 96;', 'const TOP = 24;');   // no viewer's buttons above it here
+fs.writeFileSync(path.join(out, 'pc.html'), shell);
 console.log('deploy/ written:', fs.readdirSync(out).length, 'entries');

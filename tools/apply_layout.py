@@ -4,7 +4,7 @@
 # from a clean row below the figures. Their soft shadows move with them.
 # The maps are read from build/pre_layout/ (copied there the first time), so running this again starts from the original.
 # Then run the usual chain: place_figures, make_card_assets, make_gold_assets, make_phone_assets, make_compact, make_card_text,
-# make_wall_head, make_layout_editor, make_choose_page.
+# make_wall_head, make_layout_editor, make_choose_page, make_phone_view, then node tools/make_deploy.mjs.
 import pathlib, shutil, numpy as np, cv2
 import layout_params as L
 root = pathlib.Path(__file__).resolve().parent.parent
