@@ -2502,12 +2502,16 @@ body.painting .relief { cursor: none !important; }
 .pd-top { display: grid; grid-template-columns: 1.12fr 1fr; gap: clamp(28px, 5vw, 72px); align-items: start; }
 /* the photographs sit in the paper like windows */
 .pd-main { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 2px; background: #ebe6e1; }
-.pd-main img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity 0.7s ease; }
+.pd-shot { position: absolute; inset: 0; overflow: hidden; transition: opacity 0.7s ease; }
+.pd-shot { background: var(--bg, #ecebea); }
+.pd-shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pd-shot.contain img { object-fit: contain; }
 .pd-main::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: 2px;
   box-shadow: inset 1.5px 2px 5px rgba(78, 58, 40, 0.22), inset -1px -1px 1px rgba(255, 255, 255, 0.7); }
 .pd-thumbs { display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(8px, 1.2vw, 16px); margin-top: clamp(12px, 1.6vw, 20px); }
 .pd-thumb { position: relative; aspect-ratio: 4 / 3; padding: 4px; border-radius: 2px; cursor: pointer; transition: transform 0.35s ease, box-shadow 0.35s ease; }
 .pd-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 1px; opacity: 0.82; transition: opacity 0.35s; }
+.pd-thumb.contain img { object-fit: contain; background: var(--bg, #ecebea); }
 .pd-thumb:hover { transform: translateY(-2px); }
 .pd-thumb:hover img, .pd-thumb[aria-selected="true"] img { opacity: 1; }
 .pd-thumb[aria-selected="true"]::after { content: ""; position: absolute; left: 50%; bottom: -11px; width: 6px; height: 6px; transform: translateX(-50%) rotate(45deg);
@@ -2620,6 +2624,23 @@ body.painting .relief { cursor: none !important; }
       inside: { en: 'Inside', title: 'ひらけば、<br>二つの朝。', img: 'products/apollo/open.jpg', alt: '箱の中の二つのドリップバッグ',
                text: '箱の中には、ブランドの紋を型押しした二つのドリップバッグ。やわらかな手ざわりの白い袋に、一杯ずつの香りを閉じ込めました。' },
     },
+    // 落合 2026-12-04: the second product
+    dionysus: {
+      no: 'No. II', en: 'Wine-Dark Roast', name: 'Dionysus', kana: 'ディオニュソス　・　葡萄酒色の焙煎',
+      lead: '熟した赤葡萄、<br>ブラックチェリー、カカオ。<br>均整のとれた深み。',
+      desc: '葡萄酒の神に捧げる、深い赤の一杯。熟した果実の甘さとカカオのほろ苦さを、天秤のように釣り合わせました。',
+      notes: ['赤葡萄', 'ブラックチェリー', 'カカオ'],
+      profile: [['酸味', 3], ['甘み', 4], ['コク', 4], ['苦味', 2]],
+      spec: [['焙煎', '中深煎り'], ['内容', 'コーヒー豆 150g'], ['仕様', '型押しと金箔押しのギフトボックス'], ['淹れ方', 'フレンチプレス、エスプレッソにも']],
+      price: 3780,
+      photos: [['products/dionysus/box_wide.jpg', 'Dionysus のギフトボックス。ディオニュソスの浮き彫りに、金箔の天秤と杯'],
+               ['products/dionysus/detail.jpg', '金箔押しの天秤。片方の皿に三粒の珈琲豆'],
+               ['products/dionysus/pouch.jpg', '三粒の金の豆を押した袋と、こぼれる珈琲豆']],
+      story: { en: 'The scales', title: '天秤にのせた、<br>果実とカカオ。', img: 'products/dionysus/detail.jpg', alt: '金箔押しの天秤の細部',
+               text: '片方の皿には三粒の珈琲豆、もう片方には分銅。金の箔で押した天秤が、果実の甘さとカカオのほろ苦さの釣り合いを物語ります。' },
+      inside: { en: 'Inside', title: 'ひらけば、<br>深い赤の香り。', img: 'products/dionysus/pouch.jpg', alt: '袋とこぼれる珈琲豆',
+               text: 'ブランドの紋と三粒の金の豆を押した袋に、焙煎した豆をそのまま。挽く直前の香りまで、ゆっくりと楽しめます。' },
+    },
   };
 
   const pd = document.getElementById('pd'), sheet = document.getElementById('pdSheet');
@@ -2632,9 +2653,9 @@ body.painting .relief { cursor: none !important; }
       <button class="pd-close pd-boss" type="button" data-close aria-label="閉じる"></button>
       <div class="pd-top">
         <div class="pd-gallery">
-          <figure class="pd-main"><img alt=""><img alt="" style="opacity:0"></figure>
-          <div class="pd-thumbs" role="tablist" aria-label="写真">${p.photos.map(([src, alt], i) =>
-            `<button class="pd-thumb pd-boss" type="button" role="tab" aria-selected="${i === 0}" aria-label="${alt}" data-i="${i}"><img src="${src}" alt=""></button>`).join('')}</div>
+          <figure class="pd-main"><div class="pd-shot"><img alt=""></div><div class="pd-shot" style="opacity:0"><img alt=""></div></figure>
+          <div class="pd-thumbs" role="tablist" aria-label="写真">${p.photos.map(([src, alt, fit, bg], i) =>
+            `<button class="pd-thumb pd-boss${fit === 'contain' ? ' contain' : ''}" type="button" role="tab" aria-selected="${i === 0}" aria-label="${alt}" data-i="${i}" style="--bg:${bg || '#ecebea'}"><img src="${src}" alt=""></button>`).join('')}</div>
         </div>
         <div class="pd-info">
           <p class="pd-kicker">${BEANS}<span>${p.no}　${p.en}</span></p>
@@ -2667,16 +2688,19 @@ body.painting .relief { cursor: none !important; }
       </section>
       <p class="pd-fine">このサイトは架空のブランドのコンセプトサイトです。実際のご購入はできません。</p>`;
     // the gallery: the big window crossfades between two pictures
-    const [a, b] = sheet.querySelectorAll('.pd-main img');
+    const [a, b] = sheet.querySelectorAll('.pd-shot');
+    // a picture shown whole sits on its own backdrop's colours (bg), so the window shows no seam
+    const show = (el, [src, alt, fit, bg]) => { const im = el.querySelector('img'); el.classList.toggle('contain', fit === 'contain'); el.style.setProperty('--bg', bg || '#ecebea'); im.src = src; im.alt = alt; return im; };
     let front = a;
-    a.src = p.photos[0][0]; a.alt = p.photos[0][1];
+    show(a, p.photos[0]);
     sheet.querySelectorAll('.pd-thumb').forEach(t => t.addEventListener('click', () => {
-      const i = +t.dataset.i, [src, alt] = p.photos[i];
+      const i = +t.dataset.i, ph = p.photos[i];
       sheet.querySelectorAll('.pd-thumb').forEach(o => o.setAttribute('aria-selected', o === t));
-      if (front.getAttribute('src') === src) return;
+      if (front.querySelector('img').getAttribute('src') === ph[0]) return;
       const back = front === a ? b : a;
-      back.onload = () => { back.style.opacity = 1; front.style.opacity = 0; front = back; };
-      back.src = src; back.alt = alt;
+      const im = show(back, ph);
+      const swap = () => { back.style.opacity = 1; front.style.opacity = 0; front = back; };
+      if (im.complete && im.naturalWidth) swap(); else im.onload = swap;
     }));
     let q = 1;
     const out = sheet.querySelector('.pd-qty output');
