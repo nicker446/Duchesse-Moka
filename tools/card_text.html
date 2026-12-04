@@ -181,7 +181,12 @@
     const rotY = b.tx * 24 * CP.tilt * b.lift, rotX = -b.ty * 18 * CP.tilt * b.lift;
     b.cv.style.transform = b.lift ? `translateY(${(-CP.lift * liftScale * b.lift).toFixed(2)}%) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale(${(1 + CP.grow * liftScale * b.lift).toFixed(4)})` : '';
     const W = b.cv.width, H = b.cv.height;
-    if (renderer.domElement.width !== W || renderer.domElement.height !== H) renderer.setSize(W, H, false);
+    // 落合 2026-12-04 (the desktop page stuttered as it opened on a phone): the shared canvas only ever grows, and each block
+    // is drawn into its top-left corner. Setting its size for every block of another size reallocated it many times a frame.
+    const cvs = renderer.domElement;
+    if (cvs.width < W || cvs.height < H) renderer.setSize(Math.max(cvs.width, W), Math.max(cvs.height, H), false);
+    const CH = cvs.height;
+    renderer.setViewport(0, CH - H, W, H); renderer.setScissor(0, CH - H, W, H); renderer.setScissorTest(true);
     const u = mat.uniforms;
     u.uRest.value = b.tRest; u.uFx.value = b.tFx; u.uRes.value.set(W, H); u.uAspect.value = b.aspect;
     u.uGold.value = b.gold; u.uLift.value = b.lift; u.uShow.value = s;
@@ -189,7 +194,7 @@
     u.uTone.value = CP.tone; u.uGrain.value = CP.grain; u.uSatin.value = CP.satin; u.uSparkle.value = CP.sparkle;
     renderer.render(scene, camera);
     b.ctx.clearRect(0, 0, W, H);
-    b.ctx.drawImage(renderer.domElement, 0, 0);
+    b.ctx.drawImage(cvs, 0, 0, W, H, 0, 0, W, H);
   }
   requestAnimationFrame(frame);
   window.DM_CARDTEXT = { blocks };

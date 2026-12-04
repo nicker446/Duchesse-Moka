@@ -166,6 +166,18 @@ body.painting .relief { cursor: none !important; }
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 (() => {
+  if (!window.THREE || !THREE.ImageLoader) return;
+  const load = THREE.ImageLoader.prototype.load;
+  THREE.ImageLoader.prototype.load = function (url, onLoad, onProgress, onError) {
+    return load.call(this, url, img => {
+      const go = () => onLoad && onLoad(img);
+      if (img && img.decode) img.decode().then(go, go); else go();
+    }, onProgress, onError);
+  };
+})();
+</script>
+<script>
+(() => {
   const host = document.getElementById('relief');
   const canvas = document.getElementById('gl');
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -561,7 +573,8 @@ body.painting .relief { cursor: none !important; }
   const quad = new THREE.PlaneGeometry(2, 2);
 
   const loader = new THREE.TextureLoader();
-  const tex = (url, srgb) => { const t = loader.load(url, () => { loaded++; }); t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; if (srgb) t.encoding = THREE.LinearEncoding; return t; };
+  const upQ = []; let glShown = false;
+  const tex = (url, srgb) => { const t = loader.load(url, () => { upQ.push(t); }); t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; if (srgb) t.encoding = THREE.LinearEncoding; return t; };
   let loaded = 0;
   const SFX = window.DM_PHONE ? '_p' : '';
   const tBase = tex('base' + SFX + '.jpg'), tNormal = tex('normal' + SFX + '.jpg'), tMask = tex('mask' + SFX + '.jpg');
@@ -1265,8 +1278,10 @@ body.painting .relief { cursor: none !important; }
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min((now - last) / 1000, 0.1); last = now; clockT += dt;
+    if (upQ.length) { if (!glShown) canvas.style.visibility = 'hidden'; renderer.initTexture(upQ.shift()); loaded++; }   // (also while the wall is out of sight)
     if (!visible || window.DM_PAUSE) return;
     if (loaded < (MOBILE ? 3 : 10)) return;
+    if (!glShown) { glShown = true; canvas.style.visibility = ''; }
     if (introStart < 0) introStart = clockT;
     let introRunning = false;
     if (!reduceMotion) {
@@ -2345,7 +2360,12 @@ body.painting .relief { cursor: none !important; }
     const rotY = b.tx * 24 * CP.tilt * b.lift, rotX = -b.ty * 18 * CP.tilt * b.lift;
     b.cv.style.transform = b.lift ? `translateY(${(-CP.lift * liftScale * b.lift).toFixed(2)}%) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale(${(1 + CP.grow * liftScale * b.lift).toFixed(4)})` : '';
     const W = b.cv.width, H = b.cv.height;
-    if (renderer.domElement.width !== W || renderer.domElement.height !== H) renderer.setSize(W, H, false);
+    // 落合 2026-12-04 (the desktop page stuttered as it opened on a phone): the shared canvas only ever grows, and each block
+    // is drawn into its top-left corner. Setting its size for every block of another size reallocated it many times a frame.
+    const cvs = renderer.domElement;
+    if (cvs.width < W || cvs.height < H) renderer.setSize(Math.max(cvs.width, W), Math.max(cvs.height, H), false);
+    const CH = cvs.height;
+    renderer.setViewport(0, CH - H, W, H); renderer.setScissor(0, CH - H, W, H); renderer.setScissorTest(true);
     const u = mat.uniforms;
     u.uRest.value = b.tRest; u.uFx.value = b.tFx; u.uRes.value.set(W, H); u.uAspect.value = b.aspect;
     u.uGold.value = b.gold; u.uLift.value = b.lift; u.uShow.value = s;
@@ -2353,7 +2373,7 @@ body.painting .relief { cursor: none !important; }
     u.uTone.value = CP.tone; u.uGrain.value = CP.grain; u.uSatin.value = CP.satin; u.uSparkle.value = CP.sparkle;
     renderer.render(scene, camera);
     b.ctx.clearRect(0, 0, W, H);
-    b.ctx.drawImage(renderer.domElement, 0, 0);
+    b.ctx.drawImage(cvs, 0, 0, W, H, 0, 0, W, H);
   }
   requestAnimationFrame(frame);
   window.DM_CARDTEXT = { blocks };
@@ -2642,6 +2662,12 @@ body.painting .relief { cursor: none !important; }
   border-radius: 30px; box-shadow: 0 30px 46px -22px rgba(66, 48, 32, 0.32), 0 4px 10px -6px rgba(66, 48, 32, 0.16); }
 .pd.open .pd-lift { transform: none; opacity: 1; }
 .pd.settled .pd-lift { will-change: auto; }
+/* 落合 2026-12-04 ("点叉之后的退出动画太死了，直接就退出来了"): leaving, the card sinks a little and fades back into
+   the paper, then the paper fades off the wall; nothing is hidden until both have finished */
+.pd.closing { visibility: visible; pointer-events: none; }
+.pd.closing .pd-lift { transform: translateY(30px) scale(0.982); opacity: 0; will-change: transform, opacity;
+  transition: transform 0.62s cubic-bezier(.45, 0, .25, 1), opacity 0.46s cubic-bezier(.4, 0, .6, 1) 0.08s; }
+.pd.closing .pd-veil { opacity: 0; transition: opacity 0.6s cubic-bezier(.4, 0, .3, 1) 0.3s; }
 .pd-sheet { --r: 26px; position: relative; outline: none; color: var(--ja-ink, #6a6056); font-family: var(--ja-mincho, serif); font-feature-settings: "palt";
   background: #f2ede9 url("products/paper.jpg") 0 0 / 256px;
   padding: clamp(44px, 6vw, 84px) clamp(24px, 6vw, 84px) clamp(40px, 5vw, 70px);
@@ -2685,7 +2711,8 @@ body.painting .relief { cursor: none !important; }
 .pd-thumb[aria-selected="true"]::after { content: ""; position: absolute; left: 50%; bottom: -11px; width: 6px; height: 6px; transform: translateX(-50%) rotate(45deg);
   background: linear-gradient(135deg, #a27631, #e7c77e 45%, #9a6f2c); }
 
-.pd-gallery { position: sticky; top: clamp(24px, 4vw, 48px); }
+/* 落合 2026-12-04: the pictures scroll away with the page like the rest (held in place they stayed too long) */
+.pd-gallery { position: relative; }
 .pd-info { padding-top: 6px; }
 .pd-kicker { display: flex; align-items: center; gap: 12px; font-size: 11.5px; letter-spacing: 0.32em; color: var(--ja-ink2, #93897e); }
 .pd-kicker svg { width: 30px; height: 22px; flex: none; }
@@ -2768,7 +2795,7 @@ body.painting .relief { cursor: none !important; }
   .pd-name { font-size: 64px; }
   .pd-close { top: 14px; right: 14px; width: 40px; height: 40px; }
 }
-@media (prefers-reduced-motion: reduce) { .pd-lift, .pd-veil, .pd-main img { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .pd-lift, .pd-veil, .pd-main img, .pd.closing .pd-lift, .pd.closing .pd-veil { transition: none; } }
 .ct-link { cursor: pointer !important; }
 </style>
 
@@ -2977,7 +3004,7 @@ body.painting .relief { cursor: none !important; }
   }
   addEventListener('resize', () => { if (current) frame(); });
 
-  let ready = null, pauseT = 0, opening = 0;
+  let ready = null, pauseT = 0, opening = 0, closeT = 0;
   function prepare(n) {
     if (!PRODUCTS[n]) return null;
     if (current !== n) { render(PRODUCTS[n]); current = n; ready = null; }
@@ -2993,6 +3020,7 @@ body.painting .relief { cursor: none !important; }
     lastFocus = document.activeElement;
     await prepare(n);
     if (my !== opening) return;
+    clearTimeout(closeT); pd.classList.remove('closing');
     pd.querySelector('.pd-scroll').scrollTop = 0;
     pd.classList.remove('settled');
     pd.classList.add('open'); pd.setAttribute('aria-hidden', 'false');
@@ -3006,10 +3034,12 @@ body.painting .relief { cursor: none !important; }
   function close() {
     opening++;
     if (!pd.classList.contains('open')) return;
-    clearTimeout(pauseT); window.DM_PAUSE = false;
-    pd.classList.remove('open', 'settled'); pd.setAttribute('aria-hidden', 'true');
-    document.documentElement.style.overflow = '';
+    clearTimeout(pauseT); window.DM_PAUSE = false;                            // the wall draws again before the paper lifts off it
+    const quick = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    pd.classList.add('closing'); pd.classList.remove('open', 'settled'); pd.setAttribute('aria-hidden', 'true');
     if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
+    clearTimeout(closeT);
+    closeT = setTimeout(() => { pd.classList.remove('closing'); document.documentElement.style.overflow = ''; }, quick ? 0 : 940);
   }
   // close on the veil, the empty margin round the card, the × and Escape; never on the card itself
   pd.addEventListener('click', e => { const t = e.target.closest('[data-close]'); if (t && (t.classList.contains('pd-close') || e.target === t)) close(); });

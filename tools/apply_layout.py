@@ -59,14 +59,113 @@ def rebuild(img, paper):
     s = sidecol[..., None] if img.ndim == 3 else sidecol
     return out * (1 - s) + sides * s
 
+# the arch over the crest passes behind both heads; where a head no longer stands, the arch goes on along its circle
+# (fitted to its edge, within half a pixel) until it is behind the head again. Its section is taken from the clean arch
+# just past the gap and swept along. 落合 2026-12-04: "人物画圈的位置…明显的一个线条的 bug"
+ARC = (577.63, 509.26, 421.97)
+U = np.arange(-40, 51).astype(np.float32)          # across the band (it lies within about -10..+32 of the fitted edge)
+BAND = (U >= -10) & (U <= 32)
+
+def _polar(img, degs):
+    t = np.deg2rad(np.asarray(degs, np.float32))
+    X = ARC[0] + (ARC[2] + U[:, None]) * np.cos(t)[None]; Y = ARC[1] + (ARC[2] + U[:, None]) * np.sin(t)[None]
+    return cv2.remap(np.ascontiguousarray(img, np.float32), X.astype(np.float32), Y.astype(np.float32), cv2.INTER_LINEAR)
+
+def _arch_spans():
+    """per side: the clean degrees to take the section from, and the degrees to draw it over"""
+    degs = np.arange(-180, 0.01, 0.25)
+    old = _polar(Hz, degs)[BAND].max(0)            # where the old figures stood (or their shadow zone)
+    cov = _polar(A2, degs)[BAND].min(0)            # where the moved figures cover the whole band
+    cov0 = _polar(A, degs)[BAND].min(0)            # and where the figures as they were did
+    out = []
+    for side in (-1, 1):                           # left half (from -90 towards -180), right half (towards 0)
+        order = np.where(degs <= -90)[0][::-1] if side < 0 else np.where(degs >= -90)[0]
+        cut = None
+        for i in order:
+            if old[i] > 0: cut = i; break
+        if cut is None: continue
+        k = order.tolist().index(cut)
+        ref = degs[order[max(0, k - 28):k - 4]]   # 1..6 degrees before the gap
+        end, seen0 = None, False                   # on until it is behind the head now and was before
+        for i in order[k:]:
+            seen0 = seen0 or cov0[i] > 0.98
+            if seen0 and cov[i] > 0.98: end = i; break
+        stop = degs[end] if end is not None else degs[order[-1]]
+        out.append((ref, degs[cut], stop + side * 2.0))
+    return out
+
+def _arch_field(shape):
+    """for each pixel: its place across the band (u), and how much of the drawn arch it gets (w)"""
+    H, W = shape[:2]
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    u = np.hypot(xx - ARC[0], yy - ARC[1]) - ARC[2]
+    deg = np.rad2deg(np.arctan2(yy - ARC[1], xx - ARC[0]))
+    radial = np.clip((50 - np.abs(u - 5)) / 6, 0, 1)
+    fields = []
+    for ref, cut, stop in _arch_spans():
+        a, b = sorted((cut, stop)); near = cut + (5 if stop < cut else -5)   # an overlap into the clean arch, over the old cut
+        lo, hi = min(a, near), max(b, near)
+        w = np.clip(np.minimum(deg - lo, hi - deg) / 1.5, 0, 1) * radial
+        fields.append((ref, w))
+    return u, deg, fields
+
+def _sweep(prof, u):
+    """lay a section (len(U) x C) out along the circle"""
+    idx = np.clip(u - U[0], 0, len(U) - 1)
+    i0 = np.floor(idx).astype(int); i1 = np.minimum(i0 + 1, len(U) - 1); f = (idx - i0)[..., None]
+    return prof[i0] * (1 - f) + prof[i1] * f
+
+def arch_weight(shape):
+    """where the drawn arch replaces what was there (over the old cut too, which the feathered wall only half covers)"""
+    u, deg, fields = _arch_field(shape)
+    w = np.zeros(shape[:2], np.float32)
+    for ref, f in fields: w = np.maximum(w, f)
+    return w
+
+def arch_ratio(top, paper):
+    """colour: the arch's light over the paper, as a multiplier (1 away from it)"""
+    u, deg, fields = _arch_field(top.shape)
+    M = np.ones_like(top)
+    for ref, w in fields:
+        prof = np.median(_polar(top, ref) / np.maximum(_polar(paper, ref), 1), axis=1)
+        M = M * (1 + (_sweep(prof, u) - 1) * w[..., None])
+    return M
+
+def arch_surface(top, wall, normal):
+    """heights: the section's rise over the plain wall; normals: its slope, turned with the circle (green points up)"""
+    u, deg, fields = _arch_field(top.shape)
+    out = wall.copy()
+    for ref, w in fields:
+        d = _polar(top, ref) - _polar(wall, ref)
+        if normal:
+            t = np.deg2rad(ref)[None]
+            nx, ny = d[..., 2], -d[..., 1]               # BGR: red is x, green is y (up), so image-down y is -green
+            radial = np.median(nx * np.cos(t) + ny * np.sin(t), axis=1)
+            tang = np.median(-nx * np.sin(t) + ny * np.cos(t), axis=1)
+            T = np.deg2rad(deg)
+            r = _sweep(radial[:, None], u)[..., 0]; g = _sweep(tang[:, None], u)[..., 0]
+            X = r * np.cos(T) - g * np.sin(T); Y = r * np.sin(T) + g * np.cos(T)
+            add = np.zeros_like(out); add[..., 2] = X; add[..., 1] = -Y
+            add[..., 0] = _sweep(np.median(d[..., 0], axis=1)[:, None], u)[..., 0]
+        else:
+            add = _sweep(np.median(d.reshape(len(U), len(ref), -1), axis=1), u).reshape(out.shape)
+        out = out + add * (w[..., None] if out.ndim == 3 else w)
+    return out
+
 def colour(name, out_path):
     full = src(name).astype(np.float32); top = full[:TOPR]
     paper = paper_light(top)
-    wall = rebuild(top, paper)
-    bg = top * (1 - Hf[..., None]) + wall * Hf[..., None]
-    # their shadows: the darkening of the paper round them (not where the frame's sides are), moved with them
-    sh = np.clip(top / np.maximum(paper, 1), 0.55, 1.0)
+    arch = arch_ratio(top, paper)
+    wall = rebuild(top, paper) * arch
+    hf = np.maximum(Hf, arch_weight(top.shape))[..., None]
+    bg = top * (1 - hf) + wall * hf
+    # their shadows: the darkening of the paper round them (not where the frame's sides are, nor the arch), moved with them
+    sh = np.clip(top / np.maximum(paper * arch, 1), 0.55, 1.0)
     ring = (Hz * (1 - np.clip(A * 3, 0, 1)))[..., None] * (1 - sidecol[..., None])
+    # nor the arch's band: the dark seam where it met the old heads must not travel with them
+    yy, xx = np.mgrid[0:TOPR, 0:W].astype(np.float32)
+    ub = np.hypot(xx - ARC[0], yy - ARC[1]) - ARC[2]
+    ring = ring * (1 - np.clip((26 - np.abs(ub - 11)) / 4, 0, 1))[..., None]
     sh = 1 + (sh - 1) * ring
     sh2 = 1 + warp(sh - 1)
     obj2 = warp(top * A[..., None])
@@ -82,7 +181,9 @@ def surface(name, out_path, quality=92):
     wall = np.broadcast_to(med, top.shape).copy()
     s = sidecol[..., None] if top.ndim == 3 else sidecol
     wall = wall * (1 - s) + np.broadcast_to(np.median(top[YREF[0]:YREF[1]], axis=0)[None], top.shape) * s
-    hf = Hf[..., None] if top.ndim == 3 else Hf
+    wall = arch_surface(top, wall, name == 'normal.jpg')
+    hfm = np.maximum(Hf, arch_weight(top.shape))
+    hf = hfm[..., None] if top.ndim == 3 else hfm
     a2 = A2[..., None] if top.ndim == 3 else A2
     a = A[..., None] if top.ndim == 3 else A
     bg = top * (1 - hf) + wall * hf

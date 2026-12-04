@@ -1398,6 +1398,32 @@ for a, b in [("    if (!visible) return;\n    if (loaded < (MOBILE ? 3 : 10)) re
              ("    if (!visible || loaded < 2) return;", "    if (!visible || loaded < 2 || window.DM_PAUSE) return;")]:
     assert src.count(a) == 1, a
     src = src.replace(a, b)
+# 落合 2026-12-04 (the same): the relief's maps go to the GPU one per frame as they arrive, not all ten in the first frame
+# that draws the wall (that one frame took half a second)
+a = "const tex = (url, srgb) => { const t = loader.load(url, () => { loaded++; });"
+assert src.count(a) == 1
+src = src.replace(a, "const upQ = []; let glShown = false;\n  const tex = (url, srgb) => { const t = loader.load(url, () => { upQ.push(t); });")
+a = "    if (!visible || window.DM_PAUSE) return;\n    if (loaded < (MOBILE ? 3 : 10)) return;"
+assert src.count(a) == 1
+# (the canvas is kept out of sight while they go up: a canvas that has only been given pictures shows black, not the paper)
+src = src.replace(a, "    if (upQ.length) { if (!glShown) canvas.style.visibility = 'hidden'; renderer.initTexture(upQ.shift()); loaded++; }   // (also while the wall is out of sight)\n    if (!visible || window.DM_PAUSE) return;\n    if (loaded < (MOBILE ? 3 : 10)) return;\n    if (!glShown) { glShown = true; canvas.style.visibility = ''; }")
+# 落合 2026-12-04 (the desktop page stuttered as it loaded on a phone): every picture is decoded off the main thread before
+# it is handed to the GPU (three.js would otherwise decode it in the middle of a frame, ~0.5 s for the big maps)
+a = '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>'
+assert src.count(a) == 1
+src = src.replace(a, a + """
+<script>
+(() => {
+  if (!window.THREE || !THREE.ImageLoader) return;
+  const load = THREE.ImageLoader.prototype.load;
+  THREE.ImageLoader.prototype.load = function (url, onLoad, onProgress, onError) {
+    return load.call(this, url, img => {
+      const go = () => onLoad && onLoad(img);
+      if (img && img.decode) img.decode().then(go, go); else go();
+    }, onProgress, onError);
+  };
+})();
+</script>""")
 (S / 'choose.html').write_text(src)
 head = '<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body>'
 (S / 'choose_preview.html').write_text(head + src + '</body></html>')
