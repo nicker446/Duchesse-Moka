@@ -2720,16 +2720,30 @@ body.painting .relief { cursor: none !important; }
 .pd-qty button { width: 34px; height: 34px; border-radius: 50%; cursor: pointer; font: 400 18px/1 var(--ja-mincho, serif); color: #6a6056; }
 .pd-qty button:active { box-shadow: inset 1px 1.4px 2.5px rgba(78, 58, 40, 0.22), inset -1px -1px 1px rgba(255, 255, 255, 0.9); }
 .pd-qty output { min-width: 30px; text-align: center; font-size: 16px; letter-spacing: 0; color: #4f463d; }
-.pd-cart { grid-column: 1 / -1; position: relative; height: 58px; border-radius: 3px; cursor: pointer; overflow: hidden;
-  font: 600 15px/1 var(--ja-mincho, serif); letter-spacing: 0.36em; text-indent: 0.36em; color: #5a5047;
-  transition: transform 0.4s cubic-bezier(.2, .7, .2, 1), color 0.5s, box-shadow 0.5s; }
-.pd-cart::before { content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity 0.6s ease; z-index: -1;
-  background: url("products/paper.jpg") 0 0 / 200px, linear-gradient(135deg, #9e7330 0%, #d2ad60 28%, #e6cb8a 44%, #be9547 60%, #dcbb74 78%, #a47a35 100%);
-  background-blend-mode: multiply; }
-.pd-cart { isolation: isolate; }
-.pd-cart:hover { transform: translateY(-2px); color: #3a2a14; box-shadow: 0 10px 22px -8px rgba(120, 86, 30, 0.45), -1px -1px 1px rgba(255, 255, 255, 0.6); }
-.pd-cart:hover::before { opacity: 1; }
+/* 落合 2026-12-04 ("加入购物车的卡片悬停纯金太土；要做成复古的票；选中时出现烫金"): an old admission ticket of the
+   same paper, a stub torn off along a line of perforations; chosen, only its lines and letters are foiled in gold */
+.pd-cart { all: unset; box-sizing: border-box; grid-column: 1 / -1; position: relative; height: 64px; cursor: pointer; display: block;
+  filter: drop-shadow(0 3px 4px rgba(66, 48, 32, .13)) drop-shadow(0 1px 1px rgba(66, 48, 32, .14));
+  transition: transform .45s cubic-bezier(.2, .7, .2, 1), filter .45s; }
+.pd-cart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.pd-cart .fo { opacity: 0; }
+.pd-cart svg g { transition: opacity .55s ease; }
+.pd-cart .lb { position: absolute; top: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+.pd-cart .lb > span { display: grid; }
+.pd-cart .lb > span > * { grid-area: 1 / 1; transition: opacity .55s ease; }
+.pd-cart .en { font: 400 8px/1 "Didot", "Bodoni 72", serif; letter-spacing: .42em; text-indent: .42em; color: #9a8f84; }
+.pd-cart .ja { font: 600 15px/1 var(--ja-mincho, serif); letter-spacing: .34em; text-indent: .34em; color: #5a5047; text-shadow: 0 1px 0 rgba(255,255,255,.85); }
+.pd-cart .no { font: 400 15px/1 "Didot", "Bodoni 72", serif; letter-spacing: .06em; color: #6a6056; text-shadow: 0 1px 0 rgba(255,255,255,.85); }
+.pd-cart .no small { display: block; font-size: 7px; letter-spacing: .3em; text-indent: .3em; color: #9a8f84; margin-bottom: 4px; text-align: center; }
+.pd-cart .g { opacity: 0; color: transparent; text-shadow: none;
+  background: url("products/paper.jpg") 0 0 / 160px, linear-gradient(135deg, #8f6526 0%, #c99a48 26%, #ecd294 44%, #b9893c 60%, #dfc07a 78%, #9a6f2c 100%);
+  background-blend-mode: multiply; -webkit-background-clip: text; background-clip: text; }
+.pd-cart:hover, .pd-cart:focus-visible, .pd-cart.chosen { transform: translateY(-2px); filter: drop-shadow(0 9px 10px rgba(66, 48, 32, .18)) drop-shadow(0 1.5px 1.5px rgba(66, 48, 32, .16)); }
+.pd-cart:hover .fo, .pd-cart:focus-visible .fo, .pd-cart.chosen .fo { opacity: 1; }
+.pd-cart:hover .g, .pd-cart:focus-visible .g, .pd-cart.chosen .g { opacity: 1; }
+.pd-cart:hover .k, .pd-cart:focus-visible .k, .pd-cart.chosen .k { opacity: 0; }
 .pd-cart:active { transform: translateY(0); }
+.pd-cart:focus-visible { outline: none; }
 .pd-toast { grid-column: 1 / -1; min-height: 1.6em; font-size: 12px; letter-spacing: 0.14em; color: #8a7d6e; text-align: center; opacity: 0; transition: opacity 0.5s; }
 .pd-toast.on { opacity: 1; }
 
@@ -2877,7 +2891,9 @@ body.painting .relief { cursor: none !important; }
             <div class="pd-qty pd-well" role="group" aria-label="数量">
               <button class="pd-boss" type="button" data-q="-1" aria-label="ひとつ減らす">−</button><output aria-live="polite">1</output><button class="pd-boss" type="button" data-q="1" aria-label="ひとつ増やす">+</button>
             </div>
-            <button class="pd-cart pd-boss" type="button">カートに入れる</button>
+            <button class="pd-cart" type="button" aria-label="カートに入れる"><svg aria-hidden="true"></svg>
+              <span class="lb lbm"><span><small class="en k">ADD TO CART</small><small class="en g">ADD TO CART</small></span><span><b class="ja k">カートに入れる</b><b class="ja g">カートに入れる</b></span></span>
+              <span class="lb lbs"><span><span class="no k"><small>No.</small>${p.no.replace('No. ', '')}</span><span class="no g"><small>No.</small>${p.no.replace('No. ', '')}</span></span></span></button>
             <p class="pd-toast" role="status"></p>
           </div>
         </div>
@@ -2910,7 +2926,9 @@ body.painting .relief { cursor: none !important; }
     const out = sheet.querySelector('.pd-qty output');
     sheet.querySelectorAll('[data-q]').forEach(btn => btn.addEventListener('click', () => { q = Math.min(9, Math.max(1, q + +btn.dataset.q)); out.textContent = q; }));
     const toast = sheet.querySelector('.pd-toast');
-    sheet.querySelector('.pd-cart').addEventListener('click', () => {
+    const cart = sheet.querySelector('.pd-cart');
+    cart.addEventListener('click', () => {
+      cart.classList.add('chosen'); clearTimeout(cart._t); cart._t = setTimeout(() => cart.classList.remove('chosen'), 1600);
       toast.textContent = 'コンセプトサイトのため、実際のご購入はできません。';
       toast.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => toast.classList.remove('on'), 3600);
     });
@@ -2932,6 +2950,30 @@ body.painting .relief { cursor: none !important; }
     const m = w < 600 ? 9 : 14;
     svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
     svg.innerHTML = line(m, 2.4) + line(m + 7, 1.4);
+    ticket();
+  }
+  // the cart ticket: paper, concave corners, an inner rule with lozenges, a stub behind a row of perforations and two notches;
+  // drawn twice, in ink and in gold foil (the gold fades in when it is chosen)
+  function ticket() {
+    const b = sheet.querySelector('.pd-cart'); if (!b) return;
+    const w = b.offsetWidth, h = b.offsetHeight, r = 8, stub = Math.round(Math.min(96, w * .22)), sx = w - stub, n = 5;
+    const cut = (x, y, ww, hh, rr) => `M${x + rr},${y} H${x + ww - rr} A${rr},${rr} 0 0 0 ${x + ww},${y + rr} V${y + hh - rr} A${rr},${rr} 0 0 0 ${x + ww - rr},${y + hh} H${x + rr} A${rr},${rr} 0 0 0 ${x},${y + hh - rr} V${y + rr} A${rr},${rr} 0 0 0 ${x + rr},${y} Z`;
+    const body = `M${r},0 H${sx - n} A${n},${n} 0 0 0 ${sx + n},0 H${w - r} A${r},${r} 0 0 0 ${w},${r} V${h - r} A${r},${r} 0 0 0 ${w - r},${h} H${sx + n} A${n},${n} 0 0 0 ${sx - n},${h} H${r} A${r},${r} 0 0 0 0,${h - r} V${r} A${r},${r} 0 0 0 ${r},0 Z`;
+    const loz = (x, y, q) => `M${x},${y - q} L${x + q},${y} L${x},${y + q} L${x - q},${y} Z`;
+    let holes = ''; for (let y = n + 5; y < h - n - 3; y += 4.2) holes += `<circle cx="${sx}" cy="${y}" r="1"/>`;
+    const lines = (stroke, fill) => `<g fill="none" stroke="${stroke}" stroke-width=".9">
+        <path d="${cut(5, 5, sx - 5 - 6, h - 10, 4.5)}"/><path d="${cut(sx + 6, 5, stub - 11, h - 10, 4.5)}"/>
+        ${sx * .5 - 92 > 44 ? `<path d="M24,${h / 2} H${sx * .5 - 92}" stroke-width=".7"/><path d="M${sx * .5 + 92},${h / 2} H${sx - 24}" stroke-width=".7"/>` : ''}</g>
+      <g fill="${fill}"><path d="${loz(14, h / 2, 3)}"/><path d="${loz(sx - 14, h / 2, 3)}"/>${holes}</g>`;
+    b.querySelector('svg').setAttribute('viewBox', `0 0 ${w} ${h}`);
+    b.querySelector('svg').innerHTML = `<defs><pattern id="pdTp" width="160" height="160" patternUnits="userSpaceOnUse"><image href="products/paper.jpg" width="160" height="160"/></pattern>
+      <linearGradient id="pdTg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${w}" y2="${h * 3}"><stop offset="0" stop-color="#8f6526"/><stop offset=".3" stop-color="#cfa452"/><stop offset=".46" stop-color="#ecd294"/><stop offset=".62" stop-color="#b9893c"/><stop offset="1" stop-color="#9a6f2c"/></linearGradient></defs>
+      <path d="${body}" fill="#f7f3ef"/><path d="${body}" fill="url(#pdTp)" opacity=".55"/>
+      <path d="${body}" fill="none" stroke="rgba(255,255,255,.95)" stroke-width="1"/>
+      <g class="k">${lines('rgba(120,98,76,.42)', 'rgba(120,98,76,.5)')}</g>
+      <g class="fo">${lines('url(#pdTg)', 'url(#pdTg)')}</g>`;
+    b.querySelector('.lbm').style.cssText = `left:0;width:${sx}px`;
+    b.querySelector('.lbs').style.cssText = `left:${sx}px;width:${stub}px`;
   }
   addEventListener('resize', () => { if (current) frame(); });
 

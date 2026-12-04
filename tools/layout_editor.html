@@ -1,0 +1,179 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Duchesse Moka 版面调整台</title>
+<style>
+  :root { color-scheme: light; }
+  html, body { margin: 0; height: 100%; background: #1d1b18; }
+  body { font: 13px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; color: #e9e1d4; display: flex; overflow: hidden; }
+  #stage { flex: 1; position: relative; min-width: 0; }
+  #cv { position: absolute; display: block; box-shadow: 0 10px 40px rgba(0,0,0,.45); background: #ece7e4; }
+  #modes { position: absolute; left: 16px; top: 14px; display: flex; gap: 6px; z-index: 2; }
+  #modes button, .btns button { font: inherit; font-size: 12.5px; color: #e9e1d4; background: rgba(255,255,255,.07); border: 1px solid #4a443b; border-radius: 999px; padding: 6px 13px; cursor: pointer; }
+  #modes button[aria-pressed="true"] { background: #e3c27a; color: #241e16; border-color: #e3c27a; }
+  #note { position: absolute; left: 16px; bottom: 12px; font-size: 12px; color: #9b927f; z-index: 2; }
+  #panel { width: 330px; flex: none; overflow-y: auto; background: #26231f; border-left: 1px solid #3a352d; padding: 16px 18px 24px; box-sizing: border-box; }
+  h1 { margin: 0 0 4px; font-size: 16px; font-weight: 600; color: #e7c873; letter-spacing: .06em; }
+  .lede { margin: 0 0 6px; font-size: 12px; color: #9b927f; }
+  h2 { margin: 18px 0 2px; font-size: 12px; font-weight: 500; color: #9b927f; letter-spacing: .14em; }
+  .row { padding: 8px 0 4px; border-top: 1px solid #332f29; }
+  h2 + .row { border-top: 0; }
+  .lab { display: flex; justify-content: space-between; gap: 10px; }
+  .lab b { font-weight: 500; }
+  .lab span { color: #e7c873; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tip { font-size: 11.5px; color: #8f8778; margin-top: 2px; }
+  input[type=range] { width: 100%; margin: 7px 0 2px; accent-color: #d9b45a; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
+  .btns .primary { background: #e0bd62; color: #1d1b18; border-color: #e0bd62; }
+  #status { margin-top: 10px; font-size: 12px; color: #c8bdac; min-height: 1.5em; }
+  @media (max-width: 760px) { body { flex-direction: column; overflow: auto; } #stage { height: 62vh; flex: none; } #panel { width: auto; border-left: 0; border-top: 1px solid #3a352d; } }
+</style>
+<div id="stage">
+  <div id="modes"><button data-m="screen" aria-pressed="true">电脑首屏 1440×900</button><button data-m="whole" aria-pressed="false">整块浮雕</button></div>
+  <canvas id="cv"></canvas>
+  <div id="note"></div>
+</div>
+<aside id="panel">
+  <h1>版面调整台</h1>
+  <p class="lede">拖动滑块，左边立刻预览。这是排版预览（平面的），满意后点「保存」，再告诉 Claude 按这组数字把网站正式改好。</p>
+  <div id="groups"></div>
+  <div class="btns"><button class="primary" id="save">保存</button><button id="reset">恢复成现在网站的样子</button></div>
+  <div id="status"></div>
+</aside>
+<script>
+(() => {
+  const M = @META@;
+  // what each slider does; "now" is how the site is today
+  const SPEC = [
+    ['整体', 'rows', '浮雕整体大小', 600, 1000, 2, 758, v => `首屏看到第 ${v} 行`, '电脑首屏里能看到浮雕的多少：数字越小，浮雕放得越大（看到的越少）；越大，浮雕越小。现在是看到宝箱的豆子附近。'],
+    ['人物与宝箱', 'objScale', '大小', 0.8, 1.2, 0.005, 1, v => Math.round(v * 100) + '%', '两个人物、宝箱和豆子一起放大或缩小，以宝箱底部中间为准。'],
+    ['人物与宝箱', 'objY', '上下位置', -160, 160, 1, 0, v => (v > 0 ? '下移 ' : v < 0 ? '上移 ' : '') + Math.abs(v), '正数往下，负数往上（浮雕像素）。'],
+    ['大边框', 'frameScale', '大小', 0.85, 1.12, 0.005, 1, v => Math.round(v * 100) + '%', '整个大边框和拱门一起放大缩小，以边框顶部中间为准。'],
+    ['大边框', 'frameLen', '长短', -260, 360, 2, 0, v => (v > 0 ? '加长 ' : v < 0 ? '缩短 ' : '') + Math.abs(v), '边框的两条竖边变长或变短，下面的卡片跟着往下或往上移。'],
+    ['品牌字', 'crestScale', '大小', 0.6, 1.4, 0.01, 1, v => Math.round(v * 100) + '%', '拱门里的 Duchesse Moka。'],
+    ['品牌字', 'crestY', '上下位置', -110, 110, 1, 0, v => (v > 0 ? '下移 ' : v < 0 ? '上移 ' : '') + Math.abs(v), '正数往下，负数往上。'],
+  ];
+  const P = {}; SPEC.forEach(s => P[s[1]] = s[6]);
+  const DEF = { ...P };
+  const $ = id => document.getElementById(id);
+  const inputs = {};
+  let group = '';
+  for (const [g, k, label, min, max, step, , fmt, tip] of SPEC) {
+    if (g !== group) { const h = document.createElement('h2'); h.textContent = g; $('groups').appendChild(h); group = g; }
+    const row = document.createElement('div'); row.className = 'row';
+    row.innerHTML = '<div class="lab"><b></b><span></span></div><input type="range"><div class="tip"></div>';
+    row.querySelector('b').textContent = label; row.querySelector('.tip').textContent = tip;
+    const inp = row.querySelector('input'), val = row.querySelector('span');
+    Object.assign(inp, { min, max, step, value: P[k] });
+    const show = () => { val.textContent = fmt(+inp.value); };
+    inp.addEventListener('input', () => { P[k] = +inp.value; show(); changed = true; draw(); });
+    inputs[k] = { inp, show }; show();
+    $('groups').appendChild(row);
+  }
+  let changed = false;
+  const set = v => { for (const k in inputs) { if (k in v) { P[k] = +v[k]; inputs[k].inp.value = P[k]; inputs[k].show(); } } draw(); };
+
+  // ---------- the layers ----------
+  const IMG = {}; let waiting = 0;
+  for (const n of ['paper.jpg', 'frame.png', 'objects.png', 'below.jpg', 'crest.png', 'head.jpg']) {
+    waiting++; const im = new Image(); im.onload = () => { if (!--waiting) { fit(); } }; im.src = 'layout/' + n; IMG[n] = im;
+  }
+  const RW = 1166, CUT = 900, TOP = 30;        // the frame stretches by repeating its rows just above CUT (only its sides run there)
+  // draw the composition in relief px (y = 0 is the relief's top; the header sits above it)
+  function compose(ctx) {
+    const fs = P.frameScale, dL = P.frameLen;
+    ctx.drawImage(IMG['paper.jpg'], 0, 0);
+    // the frame, scaled about its top middle, its sides lengthened at CUT
+    ctx.save(); ctx.translate(RW / 2, TOP); ctx.scale(fs, fs); ctx.translate(-RW / 2, -TOP);
+    const F = IMG['frame.png'];
+    if (dL >= 0) {
+      ctx.drawImage(F, 0, 0, RW, CUT, 0, 0, RW, CUT);
+      if (dL > 0) ctx.drawImage(F, 0, CUT - 2, RW, 2, 0, CUT, RW, dL);
+      ctx.drawImage(F, 0, CUT, RW, M.FH - CUT, 0, CUT + dL, RW, M.FH - CUT);
+    } else {
+      ctx.drawImage(F, 0, 0, RW, CUT + dL, 0, 0, RW, CUT + dL);
+      ctx.drawImage(F, 0, CUT, RW, M.FH - CUT, 0, CUT + dL, RW, M.FH - CUT);
+    }
+    ctx.restore();
+    const frameBottom = TOP + (M.FH - TOP + dL) * fs;
+    // the figures and the chest, standing on the frame's floor as they do now, scaled about the chest's foot
+    const [ox, oy, ow, oh] = M.OBJ, foot = oy + oh, footY = TOP + (foot - TOP + dL) * fs + P.objY;
+    ctx.save(); ctx.translate(RW / 2, footY); ctx.scale(P.objScale, P.objScale); ctx.translate(-RW / 2, -foot);
+    ctx.drawImage(IMG['objects.png'], ox, oy); ctx.restore();
+    // the crest, in the arch (it follows the frame's top), scaled about its middle
+    const [cx, cy, cw, ch] = M.CREST, ccx = cx + cw / 2, ccy = TOP + (cy + ch / 2 - TOP) * fs + P.crestY;
+    ctx.save(); ctx.translate(RW / 2 + (ccx - RW / 2) * fs, ccy); ctx.scale(P.crestScale, P.crestScale);
+    ctx.drawImage(IMG['crest.png'], -cw / 2, -ch / 2, cw, ch); ctx.restore();
+    // everything below the top panel moves with the frame's foot
+    ctx.drawImage(IMG['below.jpg'], 0, frameBottom);
+    ctx.drawImage(IMG['head.jpg'], 0, -M.HEAD);
+    return frameBottom;
+  }
+
+  // ---------- the preview ----------
+  const cv = $('cv'), ctx = cv.getContext('2d');
+  let mode = 'screen';
+  document.querySelectorAll('#modes button').forEach(b => b.onclick = () => { mode = b.dataset.m; document.querySelectorAll('#modes button').forEach(o => o.setAttribute('aria-pressed', o === b)); fit(); });
+  function fit() {
+    const st = $('stage').getBoundingClientRect(), pad = 56, aw = st.width - pad * 2, ah = st.height - pad * 2 - 10;
+    const aspect = mode === 'screen' ? 1440 / 900 : RW / (M.BOT + M.HEAD + 200);
+    let w = aw, h = w / aspect; if (h > ah) { h = ah; w = h * aspect; }
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    Object.assign(cv.style, { width: w + 'px', height: h + 'px', left: (st.width - w) / 2 + 'px', top: (pad + 10 + (ah - h) / 2) + 'px' });
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    draw();
+  }
+  addEventListener('resize', fit);
+  function draw() {
+    if (waiting) return;
+    const W = cv.width, H = cv.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#ece7e4'; ctx.fillRect(0, 0, W, H);
+    let fb;
+    if (mode === 'screen') {
+      // a 1440 x 900 screen: the relief as wide as the screen allows for the rows chosen, the header above it
+      const sx = W / 1440, rw = Math.min(1440, 900 * RW / (P.rows + M.HEAD)), k = rw / RW * sx, ox = (W - rw * sx) / 2;
+      ctx.setTransform(k, 0, 0, k, ox, M.HEAD * k);
+      fb = compose(ctx);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      $('note').textContent = `电脑屏幕 1440×900 · 浮雕宽 ${Math.round(rw)} 像素`;
+    } else {
+      const k = W / RW;
+      ctx.setTransform(k, 0, 0, k, 0, M.HEAD * k);
+      fb = compose(ctx);
+      // where the first screen ends
+      const y = P.rows * k + M.HEAD * k;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.strokeStyle = 'rgba(180,60,40,.85)'; ctx.setLineDash([8, 6]); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(180,60,40,.9)'; ctx.font = `${Math.round(12 * (devicePixelRatio > 1 ? 2 : 1))}px sans-serif`; ctx.fillText('电脑首屏到这里', 10, y - 8);
+      $('note').textContent = '整块浮雕（红线 = 电脑首屏的底边）';
+    }
+    const shift = Math.round(fb - M.FH);
+    $('note').textContent += shift ? ` · 下面的卡片整体${shift > 0 ? '下移' : '上移'} ${Math.abs(shift)}` : '';
+  }
+
+  // ---------- saving: the page's own database ----------
+  const status = t => { $('status').textContent = t; };
+  const use = n => (window.claude && window.claude.use) ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
+  $('reset').onclick = () => { set(DEF); changed = true; status('已恢复成现在网站的样子（还没保存）'); };
+  $('save').onclick = async () => {
+    const db = await use('db');
+    if (!db) { status('这里不能保存（需要在 claude.ai 里打开）'); return; }
+    $('save').disabled = true; status('保存中…');
+    try {
+      await db.doc('layout/current').set({ ...P, savedAt: new Date().toISOString() });
+      changed = false; status('已保存 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) + '，告诉 Claude 固定到网站');
+    } catch (e) { status(e && e.code === 'rate_limited' ? '保存太频繁，稍等再试' : '保存失败，请再试一次'); }
+    finally { $('save').disabled = false; }
+  };
+  addEventListener('beforeunload', e => { if (changed) { e.preventDefault(); e.returnValue = ''; } });
+  (async () => {
+    status('载入中…');
+    const db = await use('db');
+    if (!db) { status('显示的是现在网站的样子（这里不能保存）'); return; }
+    try {
+      const snap = await Promise.race([db.doc('layout/current').get(), new Promise((_, r) => setTimeout(() => r('timeout'), 10000))]);
+      const v = snap && snap.exists ? snap.data() : null;
+      if (v) { set(v); status('已载入上次保存的数值'); } else status('显示的是现在网站的样子');
+    } catch (e) { status('显示的是现在网站的样子'); }
+  })();
+})();
+</script>
