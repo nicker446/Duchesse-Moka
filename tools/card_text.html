@@ -126,7 +126,9 @@
     }
     // 落合 2026-12-04: a card whose coffee has a product sheet opens it when its words are clicked
     const P = window.DM_PRODUCT;
-    host.classList.toggle('ct-link', !!P && blocks.some(b => b.hoverT && P.has(b.n)));
+    const hot = P && blocks.find(b => b.hoverT && P.has(b.n));
+    host.classList.toggle('ct-link', !!hot);
+    if (hot && P.prepare) P.prepare(hot.n);                            // set the sheet up while the pointer is on the words
   }
   host.addEventListener('click', e => {
     const P = window.DM_PRODUCT;
@@ -147,6 +149,7 @@
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min((now - last) / 1000, 0.1); last = now;
+    if (window.DM_PAUSE) return;                                       // a product sheet covers the wall
     const prog = window.DM_SEQ && window.DM_SEQ.prog;
     const CP = window.DM_CREST ? window.DM_CREST.params : { tone: 1, grain: 0.2, satin: 0.38, sparkle: 0.55, lift: 0.7, grow: 0.08, tilt: 1 };
     const vh = innerHeight;
