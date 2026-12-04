@@ -147,6 +147,9 @@ def write(n, k, x0, y0, page, busy, suffix):
     return [x0, y0, w, h]
 
 
+import compact as CP
+
+
 if __name__ == '__main__':
     OUT.mkdir(exist_ok=True)
     meta = {'W': 1166, 'desk': {}, 'phone': {}}
@@ -155,10 +158,11 @@ if __name__ == '__main__':
         fxm = cv2.imread(str(S / fxf))
         busy = ((fxm[..., 0] > 30) | (fxm[..., 2] > 110)).astype(np.uint8)
         P = json.loads((S / 'cards' / rects).read_text())['panels']
-        D = json.loads((S / 'cards/rects.json').read_text())['panels']
+        RD = json.loads((S / 'cards/rects.json').read_text()); D = RD['panels']
         for n in CARDS:
             # the phone keeps each block where it stands beside its figure, scaled with the figure
             dx, dy, dw, dh = D[n]['fig']; px, py, pw, ph = P[n]['fig']; k = pw / dw
             cx, top = DESK[n]
+            if 'compact' in RD: top = CP.f(top)                       # the first panel was made shorter (tools/compact.py)
             meta[lay][n] = write(n, k, px + (cx - dx) * k, py + (top - dy) * k, page, busy, sfx)
     (OUT / 'text.json').write_text(json.dumps(meta))

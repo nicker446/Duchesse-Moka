@@ -1398,6 +1398,31 @@ for a, b in [("    if (!visible) return;\n    if (loaded < (MOBILE ? 3 : 10)) re
              ("    if (!visible || loaded < 2) return;", "    if (!visible || loaded < 2 || window.DM_PAUSE) return;")]:
     assert src.count(a) == 1, a
     src = src.replace(a, b)
+# 落合 2026-12-04 ("边框收到红线这个位置，红线以下都不要了，宝箱下面直接衔接产品卡片"): the first panel is shorter
+# (tools/compact.py, tools/make_compact.py cut the maps and moved the cards' layout). The page's own rows from the bottom
+# moulding down move up with it; the layout data (window.DM_L) already comes from the moved layout.
+if 'compact' in R:
+    import re, sys
+    sys.path.insert(0, str(root / 'tools')); import compact as CP
+    keep = ('window.DM_L =', 'nudged:', 'for (const [x0, y0, bw, bh, dx0]')   # the saved painting's own record stays as it was
+    lines, hits = src.split('\n'), 0
+    for i, l in enumerate(lines):
+        if any(k in l for k in keep): continue
+        l2, n = re.subn(r'(?<![\w.])(1276|1796|2476|1320|1185)(\.0)?(?![\w])', lambda m: str(CP.f(int(m.group(1)))) + (m.group(2) or ''), l)
+        lines[i] = l2; hits += n
+    src = '\n'.join(lines)
+    assert hits >= 25, hits
+    RH0, RH1 = 3050, 3050 - CP.D
+    for a, b in [('aspect-ratio: 1166 / 3050;', f'aspect-ratio: 1166 / {RH1};'),
+                 ('RUB_H = 330', f'RUB_H = {round(CP.f(1320) / 4)}'),
+                 # the chest lid's box, in the relief's 0-1 coordinates
+                 ('vec2(0.514, 0.7769)) / vec2(0.1863, 0.0427)', f'vec2(0.514, {1 - (1 - 0.7769) * RH0 / RH1:.4f})) / vec2(0.1863, {0.0427 * RH0 / RH1:.4f})'),
+                 # a painting saved before the cut recorded its nudge under the frame's row as it was then
+                 ("const dx = dx0 - (was[x0 + ',' + y0] || 0);", f"const dx = dx0 - (was[x0 + ',' + y0] || was[x0 + ',' + (y0 + {CP.D})] || 0);"),
+                 # 落合's chest outline (saved before the cut) has nothing below the new moulding
+                 ('mctx.drawImage(im, 0, 0); mctx.restore(); C.changed();', f'mctx.drawImage(im, 0, 0); mctx.restore(); mctx.clearRect(0, {CP.C0}, C.W, C.H); C.changed();')]:
+        assert src.count(a) == 1, a
+        src = src.replace(a, b)
 # 落合 2026-12-04 (the same): the relief's maps go to the GPU one per frame as they arrive, not all ten in the first frame
 # that draws the wall (that one frame took half a second)
 a = "const tex = (url, srgb) => { const t = loader.load(url, () => { loaded++; });"

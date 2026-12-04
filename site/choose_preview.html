@@ -24,7 +24,7 @@ main::after { left: calc(50% + var(--rw) / 2); background: url("wall_r.jpg") lef
   width: min(100%, calc(100vh * 1166 / 830));
   width: min(100%, calc(100dvh * 1166 / 830));
   max-width: 100%;
-  aspect-ratio: 1166 / 3050;
+  aspect-ratio: 1166 / 2645;
   margin: 0 auto;
   overflow: hidden;
   touch-action: pan-y;
@@ -113,7 +113,7 @@ body.painting .relief { cursor: none !important; }
 /* phones: the whole page scrolls, at the full width, on the phone layout's pictures */
 @media (max-width: 820px) {
   main { height: auto; min-height: 100svh; display: block; overflow: hidden; overflow: clip; }
-  .relief { aspect-ratio: 1166 / 4255; width: 100%; cursor: default; background-image: url("base_plain_p.jpg"); }
+  .relief { aspect-ratio: 1166 / 3850; width: 100%; cursor: default; background-image: url("base_plain_p.jpg"); }
 }
 </style>
 
@@ -151,7 +151,7 @@ body.painting .relief { cursor: none !important; }
   (() => {
     const mq = matchMedia('(max-width: 820px)');
     window.DM_PHONE = mq.matches; window.DM_MOBILE = false;      // 落合 2026-12-01: phones run everything too, on their own layout
-    window.DM_L = window.DM_PHONE ? {"RH":4255,"ath":3681,"rects":[[0.046312,0.577908,0.953688,0.700118],[0.046312,0.360047,0.953688,0.577908],[0.046312,0.1349,0.953688,0.360047],[0.046312,0.034313,0.953688,0.1349]],"srcs":[[0.5,0.6465],[0.49957,0.48411],[0.5,0.26319],[0.5,0.09036]],"apolloTop":0.299882,"mids":[0,700,1536.0,2259.5,3895.0],"gold":{"stations":[{"name":"crest","anchor":0},{"name":"pile","anchor":400,"rows":[0,1276],"entry":[[583,712]],"exit":[[583,800]]},{"name":"apollo","anchor":900,"rows":[1276,1796],"entry":[[643,1341]],"exit":[[612,1452],[872,1468]]},{"name":"middle","anchor":1600,"rows":[1796,3681],"entry":[[778,1945],[504,2935]],"exit":[[712,2160],[514,3058]]},{"name":"athena","anchor":2050,"rows":[3681,4255],"entry":[[469,3886]],"exit":[[469,3886]]}],"streams":[]}} : {"RH":3050,"ath":2476,"rects":[[0.046312,0.411148,0.953688,0.581639],[0.046312,0.188197,0.5,0.411148],[0.5,0.188197,0.953688,0.411148],[0.046312,0.047869,0.953688,0.188197]],"srcs":[[0.5,0.50683],[0.27316,0.31031],[0.78645,0.31431],[0.5,0.12606]],"apolloTop":0.418361,"mids":[0,700,1536.0,2136.0,2690.0],"gold":{"stations":[{"name":"crest","anchor":0},{"name":"pile","anchor":400,"rows":[0,1276],"entry":[[583,643]],"exit":[[583,724]]},{"name":"apollo","anchor":900,"rows":[1276,1796],"entry":[[643,1341]],"exit":[[612,1452],[872,1468]]},{"name":"middle","anchor":1600,"rows":[1796,2476],"entry":[[449,1937],[864,1958]],"exit":[[405,2080],[871,2040]]},{"name":"athena","anchor":2050,"rows":[2476,3050],"entry":[[469,2681]],"exit":[[469,2681]]}],"streams":[[[[583,366],[583,470],[583,600],[583,712]]],[[[583,800],[583,1000],[586,1185],[603,1262],[630,1310],[643,1341]]],[[[612,1452],[566,1600],[505,1760],[462,1880],[449,1937]],[[872,1468],[885,1620],[878,1780],[876,1900],[864,1958]]],[[[405,2080],[418,2300],[448,2500],[469,2681]],[[871,2040],[832,2250],[624,2480],[505,2640],[469,2681]]]]}};
+    window.DM_L = window.DM_PHONE ? {"RH":3850,"ath":3276,"rects":[[0.046312,0.638701,0.953688,0.773766],[0.046312,0.397922,0.953688,0.638701],[0.046312,0.149091,0.953688,0.397922],[0.046312,0.037922,0.953688,0.149091]],"srcs":[[0.5,0.7145],[0.49957,0.53504],[0.5,0.29088],[0.5,0.09986]],"apolloTop":0.226234,"mids":[0,700,1131.0,1854.5,3490.0],"gold":{"stations":[{"name":"crest","anchor":0},{"name":"pile","anchor":400,"rows":[0,871],"entry":[[583,712]],"exit":[[583,800]]},{"name":"apollo","anchor":900,"rows":[871,1391],"entry":[[643,936]],"exit":[[612,1047],[872,1063]]},{"name":"middle","anchor":1600,"rows":[1391,3276],"entry":[[778,1540],[504,2530]],"exit":[[712,1755],[514,2653]]},{"name":"athena","anchor":2050,"rows":[3276,3850],"entry":[[469,3481]],"exit":[[469,3481]]}],"streams":[],"compact":[837,1242]}} : {"RH":2645,"ath":2071,"rects":[[0.046312,0.474102,0.953688,0.670699],[0.046312,0.217013,0.5,0.474102],[0.5,0.217013,0.953688,0.474102],[0.046312,0.055198,0.953688,0.217013]],"srcs":[[0.5,0.58444],[0.27316,0.35783],[0.78645,0.36243],[0.5,0.14536]],"apolloTop":0.329301,"mids":[0,700,1131.0,1731.0,2285.0],"gold":{"stations":[{"name":"crest","anchor":0},{"name":"pile","anchor":400,"rows":[0,871],"entry":[[583,643]],"exit":[[583,724]]},{"name":"apollo","anchor":900,"rows":[871,1391],"entry":[[643,936]],"exit":[[612,1047],[872,1063]]},{"name":"middle","anchor":1600,"rows":[1391,2071],"entry":[[449,1532],[864,1553]],"exit":[[405,1675],[871,1635]]},{"name":"athena","anchor":2050,"rows":[2071,2645],"entry":[[469,2276]],"exit":[[469,2276]]}],"streams":[[[[583,366],[583,470],[583,600],[583,712]]],[[[583,800],[583,837],[586,837],[603,857],[630,905],[643,936]]],[[[612,1047],[566,1195],[505,1355],[462,1475],[449,1532]],[[872,1063],[885,1215],[878,1375],[876,1495],[864,1553]]],[[[405,1675],[418,1895],[448,2095],[469,2276]],[[871,1635],[832,1845],[624,2075],[505,2235],[469,2276]]]],"compact":[837,1242]}};
     window.DM_RH = window.DM_L.RH;
     window.DM_PF = n => window.DM_PHONE ? n.replace(/\.(jpg|png)$/, '_p.$1') : n;
     // reload only when the screen really crosses between phone and desktop layouts, and only once it settles
@@ -275,7 +275,7 @@ body.painting .relief { cursor: none !important; }
     uniform float uAspect, uIntro, uTime, uMetallic, uLight, uSpec, uAmbient, uBump, uShowNormal;
     uniform vec3 uPlaster, uBronze, uDeepC, uHighC, uBeanDeep, uBeanMid, uBeanHigh;
     uniform float uBeanMetal, uBeanGold;
-    uniform sampler2D uChestMap;   // the chest (alpha), rows 0-1320 of the relief
+    uniform sampler2D uChestMap;   // the chest (alpha), rows 0-915 of the relief
     uniform vec3 uChestSheenC;
     uniform float uChestBright, uChestShade, uChestSpec, uChestGloss, uChestIdle, uChestBump;
     ${noise}
@@ -288,12 +288,12 @@ body.painting .relief { cursor: none !important; }
         // the opening: where the pointer's light has passed, the carving rises out of the blank sheet as the panels do
         // (highest parts first, a faint rim at the plaster line), lit by the pointer as it rises, then settles to its own light
         float row0 = (1.0 - vUv.y) * uWH.y;
-        if (row0 < 1320.0) {
+        if (row0 < 915.0) {
           // each object (the knight, the chest, the goddess, then the frame and the arch) rises exactly as the panels do:
           // the plaster's surface sinks and the carving comes up through it, highest parts first, a faint rim at the plaster
           // line, a slow light turning over it; starting where the pointer woke it and spreading over the whole object
           vec3 blank = texture2D(uBlank, vUv).rgb;
-          if (row0 >= 1276.0) base = texture2D(uPlain, vUv).rgb;         // the Apollo panel's frame is not part of the opening
+          if (row0 >= 871.0) base = texture2D(uPlain, vUv).rgb;         // the Apollo panel's frame is not part of the opening
           vec3 om = texture2D(uObjMap, vUv).rgb;
           float bgw = clamp(1.0 - om.r - om.g - om.b, 0.0, 1.0);
           vec2 arI = vec2(uAspect, 1.0);
@@ -326,7 +326,7 @@ body.painting .relief { cursor: none !important; }
         if (uMode > 2.5) { base = texture2D(uPlain, vUv).rgb; continue; }   // D: the cards are drawn on top
         if (p >= 1.0) continue;
         vec3 plain = texture2D(uPlain, vUv).rgb;
-        if (p <= 0.0) { if (uIntroOn < 0.5 || pxy.y >= 1320.0) base = plain; continue; }   // (the opening draws its own rows)
+        if (p <= 0.0) { if (uIntroOn < 0.5 || pxy.y >= 915.0) base = plain; continue; }   // (the opening draws its own rows)
         vec3 S = base / max(plain, vec3(0.04));                          // the carving's light and shade, as a ratio to paper
         vec4 fx = texture2D(uFx, vUv);
         float carve = fx.r, figure = fx.b;
@@ -407,18 +407,18 @@ body.painting .relief { cursor: none !important; }
       float reveal = max(trail, rip) * maskV * (1.0 - bean) * introP;   // the pointer no longer gilds the beans; in the opening, the hover light on what has risen
       // the chest (not the beans in it, which keep their gold)
       float rowC = (1.0 - vUv.y) * uWH.y;
-      float cw = rowC < 1320.0 ? texture2D(uChestMap, vec2(vUv.x, 1.0 - rowC / 1320.0)).a : 0.0;
+      float cw = rowC < 915.0 ? texture2D(uChestMap, vec2(vUv.x, 1.0 - rowC / 915.0)).a : 0.0;
       cw *= (1.0 - bean) * introP;   // and only once the chest has risen: in the opening the sheet is still blank
       // the gold that follows the reader down the page; below the main frame it goes where 落合 paints it
       float goldOn = 0.0, goldFront = 0.0, lowerG = 0.0, wetLiq = 0.0;
       vec2 wetTilt = vec2(0.0);
       if (uGoldOn > 0.0) {
         float row = (1.0 - vUv.y) * uWH.y;
-        vec2 lv = row < 1276.0 ? uGLv[1] : row < 1796.0 ? uGLv[2] : row < uAth ? uGLv[3] : uGLv[4];
-        vec2 ext = row < 1276.0 ? uExt[1] : row < 1796.0 ? uExt[2] : row < uAth ? uExt[3] : uExt[4];   // top and bottom row of its gold
-        lowerG = step(1276.0, row);
+        vec2 lv = row < 871.0 ? uGLv[1] : row < 1391.0 ? uGLv[2] : row < uAth ? uGLv[3] : uGLv[4];
+        vec2 ext = row < 871.0 ? uExt[1] : row < 1391.0 ? uExt[2] : row < uAth ? uExt[3] : uExt[4];   // top and bottom row of its gold
+        lowerG = step(871.0, row);
         float part = bean;
-        if (lowerG > 0.5) part = texture2D(uPaint, vec2(vUv.x, 1.0 - (row - 1276.0) / uPaintH)).a;
+        if (lowerG > 0.5) part = texture2D(uPaint, vec2(vUv.x, 1.0 - (row - 871.0) / uPaintH)).a;
         vec3 gd = texture2D(uGold, vUv).rgb;                               // g: the order it spreads in from where it lands; b: out
         float yn = clamp((row - ext.x) / max(ext.y - ext.x, 1.0), 0.0, 1.0);
         float o = lv.y > 0.5 ? gd.b : gd.g;
@@ -500,7 +500,7 @@ body.painting .relief { cursor: none !important; }
 
       // 3) the pointer is a moving lamp: broad warm sheen + a small, restrained glint
       // when the pointer sits over the middle of the open lid, the lamp is turned down a little
-      vec2 lidD = (uCursor - vec2(0.514, 0.7769)) / vec2(0.1863, 0.0427);
+      vec2 lidD = (uCursor - vec2(0.514, 0.7427)) / vec2(0.1863, 0.0492);
       float lidDim = 1.0 - 0.4 * (1.0 - smoothstep(0.5, 1.2, length(lidD)));
       vec3 sheen = mix(cMid, cHigh, 0.65) * pow(nh, 10.0) * uLight * 0.85 * (0.35 + 0.65 * lamp) * lidDim;
       vec3 glint = vec3(1.0, 0.96, 0.88) * pow(nh, 70.0) * uSpec * 0.8 * lamp * lidDim;
@@ -582,7 +582,7 @@ body.painting .relief { cursor: none !important; }
   const tPlain = MOBILE ? tBase : tex(PF('base_plain.jpg')), tFrames = MOBILE ? tBase : tex(PF('base_frames.jpg')), tFx = MOBILE ? tBase : tex(PF('cardfx.jpg')), tGold = MOBILE ? tBase : tex(PF('gold.png')), tBlank = MOBILE ? tBase : tex(PF('base_blank.jpg')), tHeight = MOBILE ? tBase : tex(PF('height.jpg')), tObj = MOBILE ? tBase : tex(PF('opening_objects.png'));
   // the gold painting below the main frame: a canvas the page paints into, shown through a texture
   // the chest's outline: what is painted (chestCv), and the same softened by a pixel for the shader (chestTexCv)
-  const CHEST_W = 1166, CHEST_H = 1320;
+  const CHEST_W = 1166, CHEST_H = 915;
   const chestCv = document.createElement('canvas'); chestCv.width = CHEST_W; chestCv.height = CHEST_H;
   const chestTexCv = document.createElement('canvas'); chestTexCv.width = CHEST_W; chestTexCv.height = CHEST_H;
   const tChest = new THREE.CanvasTexture(chestTexCv); tChest.minFilter = THREE.LinearFilter; tChest.generateMipmaps = false;
@@ -600,12 +600,12 @@ body.painting .relief { cursor: none !important; }
     });
   }
   window.DM_CHEST = { cv: chestCv, W: CHEST_W, H: CHEST_H, changed: chestChanged, reset: chestDefault, ready: chestDefault() };
-  const PAINT_Y0 = 1276, PAINT_W = 1166, PAINT_H = (window.DM_RH) - 1276;
+  const PAINT_Y0 = 871, PAINT_W = 1166, PAINT_H = (window.DM_RH) - 871;
   const paintCv = document.createElement('canvas'); paintCv.width = PAINT_W; paintCv.height = PAINT_H;
   const pctx = paintCv.getContext('2d', { willReadFrequently: true });
   const tPaint = new THREE.CanvasTexture(paintCv); tPaint.minFilter = THREE.LinearFilter; tPaint.generateMipmaps = false;
-  // the opening: a quarter-size grid of where the pointer's light has passed (the top 1320 rows), to know when it is done
-  const RUB_W = Math.round(1166 / 4), RUB_H = 330;
+  // the opening: a quarter-size grid of where the pointer's light has passed (the top 915 rows), to know when it is done
+  const RUB_W = Math.round(1166 / 4), RUB_H = 229;
   const rubGrid = new Uint8Array(RUB_W * RUB_H);
   if (MOBILE) host.style.backgroundImage = 'url("base_m.jpg")';
 
@@ -650,13 +650,13 @@ body.painting .relief { cursor: none !important; }
       uRect: { value: window.DM_L.rects.map(r => new THREE.Vector4(...r)) }, uAth: { value: window.DM_L.ath },
       uProg: { value: MOBILE ? [1, 1, 1, 1] : [0, 0, 0, 0] },
       uCard: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(180, 0, 0, 0)) },
-      uCardPx: { value: [[54, 1276, 1058, 520], [54, 1796, 529, 680], [583, 1796, 529, 680], [54, 2476, 1058, 428]].map(r => new THREE.Vector4(...r)) },
+      uCardPx: { value: [[54, 871, 1058, 520], [54, 1391, 529, 680], [583, 1391, 529, 680], [54, 2071, 1058, 428]].map(r => new THREE.Vector4(...r)) },
       uMode: { value: 0 }, uInkOn: { value: 0 }, uGoldOn: { value: MOBILE ? 0 : 1 }, uGold: { value: tGold },
       uLvl: { value: [0, 1, 2, 3, 4].map(() => new THREE.Vector2(0, 0)) },
       uGLv: { value: [0, 1, 2, 3, 4].map(() => new THREE.Vector2(0, 0)) }, uGPm: { value: [0, 0, 0, 0] },
       uGC1: { value: new THREE.Vector4(0.5, 0.8, 0.36, 0.28) }, uGC2: { value: new THREE.Vector4(2.2, 0, 0, 0) },
-      uExt: { value: [[0, 1], [699, 1185], [1276, 1796], [1796, window.DM_L.ath], [window.DM_L.ath, window.DM_RH]].map(e => new THREE.Vector2(...e)) },
-      uPaint: { value: tPaint }, uPaintH: { value: window.DM_RH - 1276 }, uPaintMode: { value: 0 }, uPointerOn: { value: 0 },
+      uExt: { value: [[0, 1], [699, 837], [871, 1391], [1391, window.DM_L.ath], [window.DM_L.ath, window.DM_RH]].map(e => new THREE.Vector2(...e)) },
+      uPaint: { value: tPaint }, uPaintH: { value: window.DM_RH - 871 }, uPaintMode: { value: 0 }, uPointerOn: { value: 0 },
       uBlank: { value: tBlank }, uRub: { value: rubB.texture }, uHeight: { value: tHeight }, uIntroOn: { value: 0 }, uIntroAll: { value: 0 },
       uObjMap: { value: tObj }, uChestMap: { value: tChest }, uChestSheenC: { value: new THREE.Color() },
       uChestBright: { value: 1 }, uChestShade: { value: 0.6 }, uChestSpec: { value: 0.3 }, uChestGloss: { value: 24 }, uChestIdle: { value: 0.3 }, uChestBump: { value: 1 }, uObj: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0, 0, -1)) },
@@ -733,8 +733,8 @@ body.painting .relief { cursor: none !important; }
     ${noise}
     float partAt(vec2 uv) {
       float row = (1.0 - uv.y) * uH;
-      if (row < 1276.0) return smoothstep(0.3, 0.7, texture2D(uMask, uv).g);
-      float p = texture2D(uPaint, vec2(uv.x, 1.0 - (row - 1276.0) / uPaintH)).a;
+      if (row < 871.0) return smoothstep(0.3, 0.7, texture2D(uMask, uv).g);
+      float p = texture2D(uPaint, vec2(uv.x, 1.0 - (row - 871.0) / uPaintH)).a;
       for (int i = 0; i < 4; i++) {
         vec4 Rc = uRect[i];
         if (uv.x >= Rc.x && uv.x <= Rc.z && uv.y >= Rc.y && uv.y <= Rc.w) p *= smoothstep(0.12, 0.7, uProg[i]);
@@ -771,7 +771,7 @@ body.painting .relief { cursor: none !important; }
       sg = mix(sg, (sg + cL.g * mL + cR.g * mR + cU.g * mU + cD.g * mD) / nn, 0.06 * m);
       // which station, and is it filling or emptying
       float row = (1.0 - vUv.y) * uH;
-      vec2 lv = row < 1276.0 ? uLvl[1] : row < 1796.0 ? uLvl[2] : row < uAth ? uLvl[3] : uLvl[4];
+      vec2 lv = row < 871.0 ? uLvl[1] : row < 1391.0 ? uLvl[2] : row < uAth ? uLvl[3] : uLvl[4];
       vec3 gd = texture2D(uGold, vUv).rgb;
       float melt = 0.0;
       float gpx = 1.0;                                                 // on a panel: its own spread, over a few seconds
@@ -785,7 +785,7 @@ body.painting .relief { cursor: none !important; }
       float wob = 0.06 * fbm(vUv * vec2(uAspect, 1.0) * 34.0 + vec2(uTime * 0.05, -uTime * 0.04));   // never a straight front
       float want = lv.y > 0.5 ? smoothstep(0.0, 0.06, lv.x * 1.1 - 0.04 - gd.b - wob) : smoothstep(0.0, 0.06, lv.x * 1.1 - 0.04 - gd.g - wob);
       // a panel's gold never runs ahead of its own spread (from where it lands, out, over ~4.2 s), whichever stretch we are in
-      if (row >= 1276.0) want = min(want, smoothstep(0.0, 0.06, gpx * 1.1 - 0.04 - gd.g - wob));
+      if (row >= 871.0) want = min(want, smoothstep(0.0, 0.06, gpx * 1.1 - 0.04 - gd.g - wob));
       float topEdge = m * (1.0 - mU);
       float room = max(0.34 - (h + sg), 0.0) / 0.34;
       float inj = want * m * (0.02 + 0.08 * topEdge) * room;
@@ -810,7 +810,7 @@ body.painting .relief { cursor: none !important; }
     uniforms: {
       uPrev: { value: simB ? simB.texture : null }, uMask: { value: tMask }, uPaint: { value: tPaint }, uGold: { value: tGold },
       uLvl: { value: [] }, uRect: { value: [] }, uProg: { value: [0, 0, 0, 0] }, uGP: { value: [0, 0, 0, 0] },
-      uTexel: { value: new THREE.Vector2(1 / SW, 1 / SH) }, uTime: { value: 0 }, uAspect: { value: ASPECT }, uPaintH: { value: (window.DM_RH) - 1276 }, uH: { value: (window.DM_RH) }, uAth: { value: window.DM_L.ath },
+      uTexel: { value: new THREE.Vector2(1 / SW, 1 / SH) }, uTime: { value: 0 }, uAspect: { value: ASPECT }, uPaintH: { value: (window.DM_RH) - 871 }, uH: { value: (window.DM_RH) }, uAth: { value: window.DM_L.ath },
     },
   });
   const simScene = new THREE.Scene(); simScene.add(new THREE.Mesh(quad, simMat));
@@ -1230,7 +1230,7 @@ body.painting .relief { cursor: none !important; }
   }
 
   // ---------- painting the gold (落合 paints and erases where the figures below are gilded) ----------
-  const STRIPS = [[0, 520], [520, window.DM_L.ath - 1276], [window.DM_L.ath - 1276, PAINT_H]];             // the paint canvas rows of stations 2, 3, 4
+  const STRIPS = [[0, 520], [520, window.DM_L.ath - 871], [window.DM_L.ath - 871, PAINT_H]];             // the paint canvas rows of stations 2, 3, 4
   let onPaint = null;                                                   // the zoomed view listens here
   function paintChanged(full) {
     tPaint.needsUpdate = true; dirty = true;
@@ -1505,7 +1505,7 @@ body.painting .relief { cursor: none !important; }
         const blob = await new Promise(res => paintCv.toBlob(res, 'image/png'));
         const up = await assets.upload(blob, { type: 'image/png' });
         const old = await db.doc('gold/paint').get();
-        await db.doc('gold/paint').set({ asset: up.id, savedAt: new Date().toISOString(), w: PAINT_W, h: PAINT_H, top: PAINT_Y0, nudged: {"583,1796": 70} });
+        await db.doc('gold/paint').set({ asset: up.id, savedAt: new Date().toISOString(), w: PAINT_W, h: PAINT_H, top: PAINT_Y0, nudged: {"583,1391": 70} });
         const prev = old.exists ? old.data() : null;
         if (prev && prev.asset && prev.asset !== up.id) assets.delete(prev.asset).catch(() => {});
         status('已保存 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) + '，告诉 Claude 同步到主页');
@@ -1526,8 +1526,8 @@ body.painting .relief { cursor: none !important; }
             pctx.clearRect(0, 0, PAINT_W, PAINT_H); pctx.drawImage(im, 0, 0);
             // 落合 2026-12-02: a painting saved before a figure was nudged (place_figures.NUDGE) moves with that figure's panel
             const was = v.nudged || {};
-            for (const [x0, y0, bw, bh, dx0] of [[583, 1796, 529, 680, 70]]) {
-              const dx = dx0 - (was[x0 + ',' + y0] || 0);
+            for (const [x0, y0, bw, bh, dx0] of [[583, 1391, 529, 680, 70]]) {
+              const dx = dx0 - (was[x0 + ',' + y0] || was[x0 + ',' + (y0 + 405)] || 0);
               if (!dx) continue;
               const r0 = y0 - PAINT_Y0, part = pctx.getImageData(x0, r0, bw, bh);
               pctx.clearRect(x0, r0, bw, bh);
@@ -2169,7 +2169,7 @@ body.painting .relief { cursor: none !important; }
       const v = snap && snap.exists ? snap.data() : null;
       if (v && v.asset) {
         const im = new Image();
-        im.onload = () => { mctx.clearRect(0, 0, C.W, C.H); mctx.save(); if (!v.layout) mctx.setTransform(0.92, 0, 0, 0.92, 46.639999999999986, -11.88000000000011); mctx.drawImage(im, 0, 0); mctx.restore(); C.changed(); if (open) after(false); status('已载入上次保存的抠图'); };
+        im.onload = () => { mctx.clearRect(0, 0, C.W, C.H); mctx.save(); if (!v.layout) mctx.setTransform(0.92, 0, 0, 0.92, 46.639999999999986, -11.88000000000011); mctx.drawImage(im, 0, 0); mctx.restore(); mctx.clearRect(0, 837, C.W, C.H); C.changed(); if (open) after(false); status('已载入上次保存的抠图'); };
         im.src = '/_blob/' + v.asset;
       }
     } catch (e) { /* nothing saved yet */ }
@@ -2188,7 +2188,7 @@ body.painting .relief { cursor: none !important; }
 // the paper raised, as the carving is; touched, they do what the crest does: turn to matte gold, lift and lean to the pointer.
 (() => {
   if (!window.THREE) return;
-  const CT = {"W": 1166, "desk": {"apollo": [769, 1493, 272, 236], "dionysus": [379, 2140, 150, 195], "urn_goddess": [635, 2140, 146, 195], "athena": [119, 2596, 154, 211]}, "phone": {"apollo": [769, 1493, 272, 236], "dionysus": [679, 2255, 214, 282], "urn_goddess": [165, 3214, 209, 283], "athena": [119, 3801, 154, 211]}};
+  const CT = {"W": 1166, "desk": {"apollo": [769, 1088, 272, 236], "dionysus": [379, 1735, 150, 195], "urn_goddess": [635, 1735, 146, 195], "athena": [119, 2191, 154, 211]}, "phone": {"apollo": [769, 1088, 272, 236], "dionysus": [679, 1850, 214, 282], "urn_goddess": [165, 2808, 209, 283], "athena": [119, 3396, 154, 211]}};
   const ORDER = ['apollo', 'dionysus', 'urn_goddess', 'athena'];      // the panels' order (uRect, DM_SEQ.prog)
   const host = document.getElementById('relief');
   const PHONE = !!window.DM_PHONE, SFX = PHONE ? '_p' : '';
