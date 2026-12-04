@@ -1365,6 +1365,8 @@ _NP = [[*_RP[n]['px'], dx] for n, dx in _pf.NUDGE.items()]           # [x0, y0, 
 src = src.replace('@NUDGE@', json.dumps({f'{x0},{y0}': dx for x0, y0, w, h, dx in _NP})).replace('@NUDGE_PANELS@', json.dumps(_NP))
 cardtext = (root / 'tools/card_text.html').read_text().replace('@CARDTEXT@', (S / 'cardtext/text.json').read_text())
 src += '\n' + panel + '\n' + (root / 'tools/chest_editor.html').read_text() + '\n' + cardtext
+# 落合 2026-12-04: Japanese notes for the Vercel site (a hint under the waiting crest, a colophon below the relief)
+src += '\n' + (root / 'tools/ja_notes.html').read_text()
 (S / 'choose.html').write_text(src)
 head = '<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body>'
 (S / 'choose_preview.html').write_text(head + src + '</body></html>')

@@ -15,6 +15,7 @@ root = pathlib.Path(__file__).resolve().parent.parent
 S = root / 'site'
 OUT = S / 'cardtext'
 FONT = '/System/Library/Fonts/Supplemental/SnellRoundhand.ttc'      # faces: 0 Regular, 1 Bold, 2 Black
+FONT_JA = '/System/Library/Fonts/ヒラギノ明朝 ProN.ttc'              # faces: 0 W3, 2 W6 (落合 2026-12-04: the roast's name in Japanese)
 SS = 2                                                             # letters drawn at twice the relief's resolution
 
 # the words. Each god is one coffee; the notes are a first draft for 落合 to change.
@@ -28,6 +29,9 @@ CARDS = {
     'athena':      {'name': 'Athena',   'sub': 'The Deep Roast',
                     'body': ['Dark chocolate,', 'roasted almond', '& a long,', 'steady finish.']},
 }
+# 落合 2026-12-04: each card also names its roast in Japanese, in Mincho, set wide under the notes like an engraved caption
+JA = {'apollo': '陽光の焙煎', 'dionysus': '葡萄酒色の焙煎', 'urn_goddess': '実りの焙煎', 'athena': '深き焙煎'}
+JA_SIZE = {'apollo': 16, 'dionysus': 13.5, 'urn_goddess': 13.5, 'athena': 14}
 # type sizes (relief px): the name, the line under it, the notes
 SIZES = {
     'apollo':      (52, 22, 22),
@@ -37,7 +41,7 @@ SIZES = {
 }
 # where each block goes on the desktop relief: the centre of its column and the top of its name (relief px)
 DESK = {
-    'apollo':      (905, 1512),
+    'apollo':      (905, 1503),
     'dionysus':    (454, 2150),
     'urn_goddess': (708, 2150),
     'athena':      (196, 2606),
@@ -48,14 +52,30 @@ def font(size, face):
     return ImageFont.truetype(FONT, round(size * SS), index=face)
 
 
+def font_ja(size):
+    return ImageFont.truetype(FONT_JA, round(size * SS), index=2)
+
+
+def text_wide(d, cx, base, t, f, track):
+    """Japanese set wide: each character centred on its own advance plus the tracking"""
+    adv = [f.getlength(ch) for ch in t]; total = sum(adv) + track * (len(t) - 1)
+    x = cx - total / 2
+    for ch, a in zip(t, adv):
+        d.text((x, base), ch, font=f, fill=255, anchor='ls'); x += a + track
+
+
 def set_card(n, k=1.0):
     """the block's letters as a coverage mask at SS x, tight around the ink (with room for the shadow); k scales the type"""
     c, (sN, sS, sB) = CARDS[n], [v * k for v in SIZES[n]]
     lines = [(c['name'], font(sN, 2), sN * 1.02, 'name'), (None, None, sS * 0.95, 'rule'), (c['sub'], font(sS, 1), sS * 1.75, 'sub')]
     lines += [(t, font(sB, 1), sB * 1.08, 'body') for t in c['body']]
-    W = int(max((f.getlength(t) for t, f, *_ in lines if t), default=10)) + 40 * SS
+    sJ = JA_SIZE[n] * k
+    lines += [(None, None, sJ * 0.9, 'gap'), (JA[n], font_ja(sJ), sJ * 1.5, 'ja')]
+    trk = sJ * 0.32 * SS
+    W = int(max((f.getlength(t) + (trk * (len(t) - 1) if kind == 'ja' else 0) for t, f, _, kind in lines if t), default=10)) + 40 * SS
     H = int(sum(h for *_, h, _ in lines) * SS) + 60 * SS
     im = Image.new('L', (W, H), 0); d = ImageDraw.Draw(im)
+    imj = Image.new('L', (W, H), 0); dj = ImageDraw.Draw(imj)          # the Japanese alone: its fine strokes are raised more sharply
     y = 18 * SS
     for t, f, h, kind in lines:
         if kind == 'rule':                                     # a short engraved rule with a lozenge in its middle
@@ -66,18 +86,22 @@ def set_card(n, k=1.0):
                     x = cx + side * (5 * SS + i)
                     d.ellipse([x - th / 2, cy - th / 2, x + th / 2, cy + th / 2], fill=255)
             r = 3.2 * SS; d.polygon([(cx - r, cy), (cx, cy - r), (cx + r, cy), (cx, cy + r)], fill=255)
+        elif kind == 'ja':
+            text_wide(d, W / 2, y + h * SS * 0.8, t, f, trk); text_wide(dj, W / 2, y + h * SS * 0.8, t, f, trk)
+        elif kind == 'gap':
+            pass
         else:
             d.text((W / 2, y + h * SS * 0.78), t, font=f, fill=255, anchor='ms')
         y += h * SS
-    a = np.asarray(im).astype(np.float32) / 255
+    a = np.asarray(im).astype(np.float32) / 255; aj = np.asarray(imj).astype(np.float32) / 255
     ys, xs = np.where(a > 0.02); pad = 10 * SS
-    a = a[max(ys.min() - pad, 0):ys.max() + pad, max(xs.min() - pad, 0):xs.max() + pad]
-    return a
+    box = np.s_[max(ys.min() - pad, 0):ys.max() + pad, max(xs.min() - pad, 0):xs.max() + pad]
+    return a[box], aj[box]
 
 
-def relief(a):
+def relief(a, aj):
     """raised letters lit from the upper left as the carving is: (ratio to the bare paper, coverage, normal x, normal y)"""
-    h = cv2.GaussianBlur(a, (0, 0), 0.9 * SS) * 1.0
+    h = cv2.GaussianBlur(a - aj, (0, 0), 0.9 * SS) + cv2.GaussianBlur(aj, (0, 0), 0.4 * SS) * 0.75
     hx = cv2.Sobel(h, cv2.CV_32F, 1, 0, ksize=3) / 8 * SS * 2.2
     hy = cv2.Sobel(h, cv2.CV_32F, 0, 1, ksize=3) / 8 * SS * 2.2
     n = np.dstack([-hx, hy, np.ones_like(h)]); n /= np.linalg.norm(n, axis=2, keepdims=True)   # x right, y up
@@ -102,8 +126,8 @@ def paper_under(img, x0, y0, w, h):
 
 def write(n, k, x0, y0, page, busy, suffix):
     """one block of one layout: its picture at rest and its letters' normal, at (x0, y0) of that layout's relief"""
-    a = set_card(n, k)
-    ratio, cover, nx, ny = relief(a)
+    a, aj = set_card(n, k)
+    ratio, cover, nx, ny = relief(a, aj)
     h2, w2 = a.shape; w, h = (w2 + SS - 1) // SS, (h2 + SS - 1) // SS
     def fit(m, fill=0.0):
         o = np.full((h * SS, w * SS), fill, np.float32); o[:h2, :w2] = m; return o

@@ -2173,7 +2173,7 @@ body.painting .relief { cursor: none !important; }
 // the paper raised, as the carving is; touched, they do what the crest does: turn to matte gold, lift and lean to the pointer.
 (() => {
   if (!window.THREE) return;
-  const CT = {"W": 1166, "desk": {"apollo": [769, 1502, 272, 202], "dionysus": [379, 2140, 150, 161], "urn_goddess": [635, 2140, 146, 166], "athena": [119, 2596, 154, 181]}, "phone": {"apollo": [769, 1502, 272, 202], "dionysus": [679, 2255, 214, 232], "urn_goddess": [165, 3214, 209, 240], "athena": [119, 3801, 154, 181]}};
+  const CT = {"W": 1166, "desk": {"apollo": [769, 1493, 272, 236], "dionysus": [379, 2140, 150, 195], "urn_goddess": [635, 2140, 146, 195], "athena": [119, 2596, 154, 211]}, "phone": {"apollo": [769, 1493, 272, 236], "dionysus": [679, 2255, 214, 282], "urn_goddess": [165, 3214, 209, 283], "athena": [119, 3801, 154, 211]}};
   const ORDER = ['apollo', 'dionysus', 'urn_goddess', 'athena'];      // the panels' order (uRect, DM_SEQ.prog)
   const host = document.getElementById('relief');
   const PHONE = !!window.DM_PHONE, SFX = PHONE ? '_p' : '';
@@ -2340,5 +2340,108 @@ body.painting .relief { cursor: none !important; }
   }
   requestAnimationFrame(frame);
   window.DM_CARDTEXT = { blocks };
+})();
+</script>
+
+<!-- ===== Japanese notes (落合 2026-12-04, for the Vercel site): a hint under the crest while the page waits for its click,
+     and a colophon below the relief: the brand, the four coffees and a note that this is a concept site.
+     Faces: Mincho for the Japanese (Hiragino on Apple devices, Yu Mincho on Windows, Shippori Mincho from Google Fonts
+     elsewhere) and the same roundhand as the cards for the Latin names (Snell Roundhand on Apple devices, Pinyon Script
+     elsewhere). Added by tools/make_choose_page.py. ===== -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pinyon+Script&family=Shippori+Mincho:wght@400;600&display=swap">
+<style>
+:root {
+  --ja-mincho: "Hiragino Mincho ProN", "Hiragino Mincho Pro", "Yu Mincho", "YuMincho", "Shippori Mincho", serif;
+  --ja-script: "Snell Roundhand", "Pinyon Script", cursive;
+  --ja-ink: #6a6056;          /* warm grey of the carving's shade */
+  --ja-ink2: #93897e;
+}
+/* the hint: under the crest while it waits in the middle of the screen; gone once the crest is touched */
+.crest-hint {
+  position: absolute; left: -30%; right: -30%; top: calc(100% + 1.6em);
+  display: flex; align-items: center; justify-content: center; gap: 1.1em;
+  font: 400 clamp(11px, 0.92vw, 14px)/1 var(--ja-mincho); letter-spacing: 0.42em; text-indent: 0.42em;
+  color: var(--ja-ink); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.75);
+  font-feature-settings: "palt";
+  opacity: 0; transition: opacity 1.4s ease; pointer-events: none; white-space: nowrap;
+}
+.crest-hint::before, .crest-hint::after { content: ""; width: 3.2em; height: 1px; background: linear-gradient(90deg, transparent, var(--ja-ink2)); }
+.crest-hint::after { background: linear-gradient(90deg, var(--ja-ink2), transparent); }
+.crest-hint.on { opacity: 0.85; animation: crest-hint-breathe 4.8s ease-in-out 1.4s infinite; }
+@keyframes crest-hint-breathe { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .crest-hint.on { animation: none; } }
+
+/* the colophon: the paper carries on below the relief */
+.colophon {
+  position: relative; z-index: 1;
+  background: linear-gradient(#f3efeb, #ede8e4 80%);
+  color: var(--ja-ink); text-align: center;
+  font-family: var(--ja-mincho); font-feature-settings: "palt";
+  padding: clamp(64px, 9vw, 132px) 24px clamp(48px, 6vw, 84px);
+}
+.colophon p { margin: 0; }
+.co-in { max-width: 1060px; margin: 0 auto; }
+.co-script { font-family: var(--ja-script); font-weight: 900; letter-spacing: 0; }
+.co-raised { color: #e4ddd6; text-shadow: -1px -1px 0 rgba(255, 255, 255, 0.95), 1px 1.5px 1.5px rgba(70, 52, 36, 0.34), 0 0 0.5px rgba(70, 52, 36, 0.35); }
+.co-brand { font-size: clamp(40px, 4.6vw, 60px); line-height: 1.1; }
+.co-kana { display: block; margin-top: 0.9em; font-size: 12px; letter-spacing: 0.55em; text-indent: 0.55em; color: var(--ja-ink2); }
+/* the card's rule: two hairlines tapering away from a lozenge */
+.co-rule { position: relative; width: 150px; height: 9px; margin: 30px auto;
+  background: linear-gradient(90deg, transparent, var(--ja-ink2)) left center / calc(50% - 9px) 1px no-repeat,
+              linear-gradient(90deg, var(--ja-ink2), transparent) right center / calc(50% - 9px) 1px no-repeat; }
+.co-rule::after { content: ""; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; background: var(--ja-ink2); transform: translate(-50%, -50%) rotate(45deg); }
+.co-lead { font-size: clamp(20px, 2.1vw, 27px); letter-spacing: 0.16em; text-indent: 0.16em; color: #574e45; line-height: 1.7; }
+.co-text { max-width: 36em; margin: 22px auto 0 !important; font-size: 14.5px; line-height: 2.2; letter-spacing: 0.08em; }
+.co-list { list-style: none; margin: clamp(56px, 7vw, 92px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); }
+.co-list li { padding: 6px clamp(14px, 2vw, 28px); }
+.co-list li + li { border-left: 1px solid rgba(106, 96, 86, 0.16); }
+.co-name { display: block; font-size: 34px; line-height: 1.2; }
+.co-list .co-kana { margin-top: 0.7em; font-size: 11px; letter-spacing: 0.45em; text-indent: 0.45em; }
+.co-roast { display: block; margin-top: 18px; font-size: 15px; font-weight: 600; letter-spacing: 0.3em; text-indent: 0.3em; color: #574e45; }
+.co-note { display: block; margin-top: 12px; font-size: 13.5px; line-height: 2; letter-spacing: 0.06em; }
+.co-fine { margin-top: clamp(64px, 8vw, 100px) !important; font-size: 11.5px; line-height: 2; letter-spacing: 0.12em; color: var(--ja-ink2); }
+.co-fine .co-script { display: block; font-size: 20px; font-weight: 700; color: var(--ja-ink2); margin-bottom: 4px; }
+@media (max-width: 960px) {
+  .co-list { grid-template-columns: repeat(2, 1fr); row-gap: 44px; }
+  .co-list li:nth-child(3) { border-left: 0; }
+}
+@media (max-width: 820px) { .co-desk { display: none; } }
+@media (max-width: 520px) {
+  .co-list { grid-template-columns: 1fr; row-gap: 0; }
+  .co-list li { border-left: 0 !important; padding: 30px 8px; }
+  .co-list li + li { border-top: 1px solid rgba(106, 96, 86, 0.16); }
+  .co-text { font-size: 13.5px; letter-spacing: 0.04em; }
+}
+</style>
+<footer class="colophon" lang="ja">
+  <div class="co-in">
+    <p class="co-brand co-script co-raised" lang="fr">Duchesse Moka<span class="co-kana" lang="ja">デュシェス・モカ</span></p>
+    <div class="co-rule" aria-hidden="true"></div>
+    <p class="co-lead">神々が守る、四つの珈琲。</p>
+    <p class="co-text">白い石膏に刻まれた古代ギリシャの神々は、<br>それぞれがひとつの味わいを司ります。<br>陽光、葡萄酒、実り、そして知恵。<span class="co-desk"><br>浮き彫りをなぞれば、石膏の奥から金の光が浮かびあがります。</span></p>
+    <ol class="co-list">
+      <li><span class="co-name co-script co-raised" lang="en">Apollo</span><span class="co-kana">アポロン</span><span class="co-roast">陽光の焙煎</span><span class="co-note">柑橘と白い花、<br>野の蜂蜜。<br>澄んだ金色の余韻。</span></li>
+      <li><span class="co-name co-script co-raised" lang="en">Dionysus</span><span class="co-kana">ディオニュソス</span><span class="co-roast">葡萄酒色の焙煎</span><span class="co-note">熟した赤葡萄、<br>ブラックチェリー、カカオ。<br>均整のとれた深み。</span></li>
+      <li><span class="co-name co-script co-raised" lang="en">Demeter</span><span class="co-kana">デメテル</span><span class="co-roast">実りの焙煎</span><span class="co-note">香ばしいヘーゼルナッツ、<br>黒糖、温かなキャラメル。<br>まろやかに豊か。</span></li>
+      <li><span class="co-name co-script co-raised" lang="en">Athena</span><span class="co-kana">アテナ</span><span class="co-roast">深き焙煎</span><span class="co-note">ダークチョコレートと<br>ローストアーモンド。<br>長く、揺るぎない余韻。</span></li>
+    </ol>
+    <p class="co-fine"><span class="co-script" lang="en">Concept site</span>このサイトは、架空のコーヒーブランドのための<br>コンセプトサイトです。</p>
+  </div>
+</footer>
+<script>
+// the hint shows while the crest waits for its click (also after the replay button), once the page has settled
+(() => {
+  const wrap = document.getElementById('crestWrap');
+  if (!wrap) return;
+  const hint = document.createElement('div');
+  hint.className = 'crest-hint'; hint.lang = 'ja'; hint.textContent = '紋章に、そっと触れて';
+  wrap.appendChild(hint);
+  const t0 = performance.now();
+  setInterval(() => {
+    const I = window.DM_INTRO;
+    hint.classList.toggle('on', !!I && I.stage === 'waiting' && performance.now() - t0 > 1600);
+  }, 150);
 })();
 </script>
