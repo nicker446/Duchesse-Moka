@@ -2472,7 +2472,9 @@ body.painting .relief { cursor: none !important; }
 /* the lift: its shadow follows the card's cut corners */
 .pd-lift { max-width: 1160px; margin: 0 auto; transform: translateY(46px) scale(0.975); opacity: 0;
   transition: transform 0.9s cubic-bezier(.18, .72, .2, 1), opacity 0.6s ease;
-  filter: drop-shadow(0 28px 36px rgba(66, 48, 32, 0.22)) drop-shadow(0 3px 4px rgba(66, 48, 32, 0.10)); }
+  /* 落合 2026-12-04: a plain shadow, pulled in under the card so the cut corners stay clear (a drop-shadow filter on
+     a card this tall was cut into pieces on an iPhone) */
+  border-radius: 30px; box-shadow: 0 30px 46px -22px rgba(66, 48, 32, 0.32), 0 4px 10px -6px rgba(66, 48, 32, 0.16); }
 .pd.open .pd-lift { transform: none; opacity: 1; }
 .pd-sheet { --r: 26px; position: relative; outline: none; color: var(--ja-ink, #6a6056); font-family: var(--ja-mincho, serif); font-feature-settings: "palt";
   background: #f2ede9 url("products/paper.jpg") 0 0 / 256px;
