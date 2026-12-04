@@ -47,6 +47,19 @@ html:not(.tune) .tn, html:not(.tune) .tn-pill, html:not(.tune) .chooser, html:no
 <body>
 `;
 fs.writeFileSync(path.join(out, 'index.html'), head + src + '\n</body>\n</html>\n');
+// 落合 2026-12-04: the desktop version on a phone, at /pc. The page is laid out 1440 wide and the phone shows it whole;
+// one canvas pixel per CSS pixel is already finer than the phone's screen at that scale, and keeps the canvases small
+const pc = head
+  .replace('<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">',
+           '<meta name="viewport" content="width=1440">\n<script>try { Object.defineProperty(window, \'devicePixelRatio\', { get: () => 1 }); } catch (e) {}</script>')
+  .replace(`<title>${title}</title>`, `<title>${title}（PC版）</title>`);
+if (pc === head) throw new Error('pc head not changed');
+// a phone held upright is far taller than a desktop screen at 1440 wide: the crest waits in the middle of the first
+// desktop-shaped screen (1440 x 900), where the paper is bare, not in the middle of the whole phone screen
+const crestAt = 'dy = innerHeight / 2 - (hr.top + wrap.offsetTop + wrap.offsetHeight / 2);';
+if (src.split(crestAt).length !== 2) throw new Error('crest placement not found');
+const pcSrc = src.replace(crestAt, 'dy = Math.min(innerHeight, innerWidth * 0.625) / 2 - (hr.top + wrap.offsetTop + wrap.offsetHeight / 2);');
+fs.writeFileSync(path.join(out, 'pc.html'), pc + pcSrc + '\n</body>\n</html>\n');
 
 // the pictures: everything in site/ but its other pages and the phone mock-up
 for (const e of fs.readdirSync(site, { withFileTypes: true })) {

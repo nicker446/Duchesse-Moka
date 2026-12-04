@@ -3,5 +3,6 @@
   "framework": null,
   "installCommand": "",
   "buildCommand": "node tools/make_deploy.mjs",
-  "outputDirectory": "deploy"
+  "outputDirectory": "deploy",
+  "cleanUrls": true
 }
