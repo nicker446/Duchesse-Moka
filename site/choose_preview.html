@@ -2288,8 +2288,18 @@ body.painting .relief { cursor: none !important; }
       const inBox = b.px > -0.02 && b.px < 1.02 && b.py > -0.02 && b.py < 1.02;
       b.hoverT = b.show > 0.95 && (onLetters(b, b.px, b.py) || (b.hoverT && inBox)) ? 1 : 0;
     }
+    // 落合 2026-12-04: a card whose coffee has a product sheet opens it when its words are clicked
+    const P = window.DM_PRODUCT;
+    host.classList.toggle('ct-link', !!P && blocks.some(b => b.hoverT && P.has(b.n)));
   }
-  const off = () => { for (const b of blocks) b.hoverT = 0; };
+  host.addEventListener('click', e => {
+    const P = window.DM_PRODUCT;
+    if (!P) return;
+    track(e);
+    const b = blocks.find(b => b.hoverT && P.has(b.n));
+    if (b) P.open(b.n);
+  });
+  const off = () => { for (const b of blocks) b.hoverT = 0; host.classList.remove('ct-link'); };
   host.addEventListener('pointermove', track);
   host.addEventListener('pointerenter', track);
   host.addEventListener('pointerdown', track);
@@ -2443,6 +2453,281 @@ body.painting .relief { cursor: none !important; }
     const I = window.DM_INTRO;
     hint.classList.toggle('on', !!I && I.stage === 'waiting' && performance.now() - t0 > 1600);
   }, 150);
+})();
+</script>
+
+<!-- ===== the product sheet (落合 2026-12-04: "用户点击阿波罗那个卡片的字就可以弹出产品介绍和购买的页面"; first product: Apollo) =====
+     A card of the same paper lifts off the wall: concave corners and a double raised moulding like the relief's panels,
+     the photographs set into it like windows, everything else raised or pressed into the paper. Gold only where the box
+     has gold foil (the beans, the taste marks) and under the pointer on the buy button, as the crest turns gold.
+     The purchase is not real: this is a concept site, and the button says so. Added by tools/make_choose_page.py. -->
+<style>
+.pd { position: fixed; inset: 0; z-index: 80; visibility: hidden; }
+.pd.open { visibility: visible; }
+.pd-veil { position: absolute; inset: 0; background: rgba(232, 226, 221, 0.62); opacity: 0; transition: opacity 0.6s ease;
+  -webkit-backdrop-filter: blur(10px) saturate(0.9); backdrop-filter: blur(10px) saturate(0.9); }
+.pd.open .pd-veil { opacity: 1; }
+.pd-scroll { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  padding: clamp(14px, 4vw, 60px) clamp(10px, 3vw, 48px) clamp(30px, 6vw, 80px); }
+/* the lift: its shadow follows the card's cut corners */
+.pd-lift { max-width: 1160px; margin: 0 auto; transform: translateY(46px) scale(0.975); opacity: 0;
+  transition: transform 0.9s cubic-bezier(.18, .72, .2, 1), opacity 0.6s ease;
+  filter: drop-shadow(0 28px 36px rgba(66, 48, 32, 0.22)) drop-shadow(0 3px 4px rgba(66, 48, 32, 0.10)); }
+.pd.open .pd-lift { transform: none; opacity: 1; }
+.pd-sheet { --r: 26px; position: relative; outline: none; color: var(--ja-ink, #6a6056); font-family: var(--ja-mincho, serif); font-feature-settings: "palt";
+  background: #f2ede9 url("products/paper.jpg") 0 0 / 256px;
+  padding: clamp(44px, 6vw, 84px) clamp(24px, 6vw, 84px) clamp(40px, 5vw, 70px);
+  -webkit-mask: var(--cut); mask: var(--cut);
+  --cut: radial-gradient(circle at 0 0, #0000 var(--r), #000 calc(var(--r) + 0.6px)) 0 0 / 51% 51% no-repeat,
+         radial-gradient(circle at 100% 0, #0000 var(--r), #000 calc(var(--r) + 0.6px)) 100% 0 / 51% 51% no-repeat,
+         radial-gradient(circle at 0 100%, #0000 var(--r), #000 calc(var(--r) + 0.6px)) 0 100% / 51% 51% no-repeat,
+         radial-gradient(circle at 100% 100%, #0000 var(--r), #000 calc(var(--r) + 0.6px)) 100% 100% / 51% 51% no-repeat; }
+.pd-sheet p, .pd-sheet h2, .pd-sheet h3, .pd-sheet dl, .pd-sheet dd, .pd-sheet ul, .pd-sheet figure { margin: 0; padding: 0; }
+.pd-frame { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+
+/* raised and pressed: the paper's own light from the upper left */
+.pd-raised { color: #e9e3dd; text-shadow: -1px -1px 0 rgba(255, 255, 255, 0.95), 1px 1.5px 1.5px rgba(70, 52, 36, 0.34), 0 0 0.5px rgba(70, 52, 36, 0.4); }
+.pd-boss { background: transparent; border: 0; box-shadow: -1px -1px 1px rgba(255, 255, 255, 0.95), 1.2px 1.6px 2.4px rgba(78, 58, 40, 0.2), inset 0 0 0 0.5px rgba(120, 96, 70, 0.08); }
+.pd-well { box-shadow: inset 1.2px 1.6px 3px rgba(78, 58, 40, 0.2), inset -1px -1px 1px rgba(255, 255, 255, 0.9); }
+.pd-gold { background: linear-gradient(135deg, #9e7330 0%, #d9b465 28%, #f0d89a 44%, #c4994a 60%, #e5c57c 78%, #a47a35 100%); }
+
+.pd-close { position: absolute; z-index: 2; top: clamp(18px, 2.4vw, 30px); right: clamp(18px, 2.4vw, 30px); width: 46px; height: 46px; border-radius: 50%; cursor: pointer;
+  transition: transform 0.5s cubic-bezier(.2, .7, .2, 1), background 0.4s; }
+.pd-close::before, .pd-close::after { content: ""; position: absolute; left: 50%; top: 50%; width: 16px; height: 1.2px; background: #7d7268;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9); transform: translate(-50%, -50%) rotate(45deg); }
+.pd-close::after { transform: translate(-50%, -50%) rotate(-45deg); }
+.pd-close:hover { transform: rotate(90deg); }
+.pd-close:focus-visible, .pd-sheet button:focus-visible { outline: 1px solid #b8914a; outline-offset: 3px; }
+
+.pd-top { display: grid; grid-template-columns: 1.12fr 1fr; gap: clamp(28px, 5vw, 72px); align-items: start; }
+/* the photographs sit in the paper like windows */
+.pd-main { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 2px; background: #ebe6e1; }
+.pd-main img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity 0.7s ease; }
+.pd-main::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: 2px;
+  box-shadow: inset 1.5px 2px 5px rgba(78, 58, 40, 0.22), inset -1px -1px 1px rgba(255, 255, 255, 0.7); }
+.pd-thumbs { display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(8px, 1.2vw, 16px); margin-top: clamp(12px, 1.6vw, 20px); }
+.pd-thumb { position: relative; aspect-ratio: 4 / 3; padding: 4px; border-radius: 2px; cursor: pointer; transition: transform 0.35s ease, box-shadow 0.35s ease; }
+.pd-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 1px; opacity: 0.82; transition: opacity 0.35s; }
+.pd-thumb:hover { transform: translateY(-2px); }
+.pd-thumb:hover img, .pd-thumb[aria-selected="true"] img { opacity: 1; }
+.pd-thumb[aria-selected="true"]::after { content: ""; position: absolute; left: 50%; bottom: -11px; width: 6px; height: 6px; transform: translateX(-50%) rotate(45deg);
+  background: linear-gradient(135deg, #a27631, #e7c77e 45%, #9a6f2c); }
+
+.pd-gallery { position: sticky; top: clamp(24px, 4vw, 48px); }
+.pd-info { padding-top: 6px; }
+.pd-kicker { display: flex; align-items: center; gap: 12px; font-size: 11.5px; letter-spacing: 0.32em; color: var(--ja-ink2, #93897e); }
+.pd-kicker svg { width: 30px; height: 22px; flex: none; }
+.pd-name { font-family: var(--ja-script, cursive); font-weight: 900; font-size: clamp(60px, 6.4vw, 92px); line-height: 1.12; letter-spacing: 0; margin-top: 10px !important; }
+.pd-kana { font-size: 12.5px; letter-spacing: 0.5em; color: var(--ja-ink2, #93897e); margin-top: 2px !important; }
+.pd-rule { position: relative; width: 132px; height: 9px; margin: 22px 0 24px;
+  background: linear-gradient(90deg, transparent, #9a9084) left center / calc(50% - 9px) 1px no-repeat,
+              linear-gradient(90deg, #9a9084, transparent) right center / calc(50% - 9px) 1px no-repeat; }
+.pd-rule::after { content: ""; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; background: #9a9084; transform: translate(-50%, -50%) rotate(45deg); }
+.pd-lead { font-size: clamp(19px, 1.9vw, 24px); line-height: 1.75; letter-spacing: 0.12em; color: #554c43; }
+.pd-desc { font-size: 14px; line-height: 2.15; letter-spacing: 0.06em; margin-top: 16px !important; }
+.pd-notes { list-style: none; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px !important; }
+.pd-notes li { padding: 7px 16px 6px; border-radius: 999px; font-size: 12.5px; letter-spacing: 0.22em; color: #6f655b; }
+
+.pd-profile { display: grid; grid-template-columns: auto 1fr; gap: 12px 22px; align-items: center; margin-top: 30px !important; }
+.pd-profile dt { font-size: 12.5px; letter-spacing: 0.3em; color: var(--ja-ink2, #93897e); }
+.pd-marks { display: flex; gap: 11px; }
+.pd-marks i { width: 8px; height: 8px; transform: rotate(45deg); border-radius: 1px; }
+.pd-marks i.on { box-shadow: 0.6px 0.8px 1.2px rgba(78, 58, 40, 0.35); }
+.pd-marks i:not(.on) { background: rgba(110, 90, 70, 0.1); box-shadow: inset 0.7px 0.7px 1px rgba(78, 58, 40, 0.28), inset -0.5px -0.5px 0 rgba(255, 255, 255, 0.85); }
+
+.pd-spec { display: grid; grid-template-columns: auto 1fr; margin-top: 30px !important; font-size: 13px; letter-spacing: 0.08em; }
+.pd-spec dt, .pd-spec dd { padding: 11px 0 10px; border-top: 1px solid rgba(110, 90, 70, 0.14); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75); }
+.pd-spec dt { padding-right: 26px; color: var(--ja-ink2, #93897e); letter-spacing: 0.3em; white-space: nowrap; }
+.pd-spec dd { color: #5e554c; }
+
+.pd-buy { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 18px 16px; margin-top: 34px; }
+.pd-price { font-size: 30px; letter-spacing: 0.06em; color: #4f463d; line-height: 1; }
+.pd-price .yen { font-size: 18px; margin-right: 3px; }
+.pd-price small { font-size: 11px; letter-spacing: 0.2em; margin-left: 10px; color: var(--ja-ink2, #93897e); }
+.pd-qty { display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 999px; }
+.pd-qty button { width: 34px; height: 34px; border-radius: 50%; cursor: pointer; font: 400 18px/1 var(--ja-mincho, serif); color: #6a6056; }
+.pd-qty button:active { box-shadow: inset 1px 1.4px 2.5px rgba(78, 58, 40, 0.22), inset -1px -1px 1px rgba(255, 255, 255, 0.9); }
+.pd-qty output { min-width: 30px; text-align: center; font-size: 16px; letter-spacing: 0; color: #4f463d; }
+.pd-cart { grid-column: 1 / -1; position: relative; height: 58px; border-radius: 3px; cursor: pointer; overflow: hidden;
+  font: 600 15px/1 var(--ja-mincho, serif); letter-spacing: 0.36em; text-indent: 0.36em; color: #5a5047;
+  transition: transform 0.4s cubic-bezier(.2, .7, .2, 1), color 0.5s, box-shadow 0.5s; }
+.pd-cart::before { content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity 0.6s ease; z-index: -1;
+  background: url("products/paper.jpg") 0 0 / 200px, linear-gradient(135deg, #9e7330 0%, #d2ad60 28%, #e6cb8a 44%, #be9547 60%, #dcbb74 78%, #a47a35 100%);
+  background-blend-mode: multiply; }
+.pd-cart { isolation: isolate; }
+.pd-cart:hover { transform: translateY(-2px); color: #3a2a14; box-shadow: 0 10px 22px -8px rgba(120, 86, 30, 0.45), -1px -1px 1px rgba(255, 255, 255, 0.6); }
+.pd-cart:hover::before { opacity: 1; }
+.pd-cart:active { transform: translateY(0); }
+.pd-toast { grid-column: 1 / -1; min-height: 1.6em; font-size: 12px; letter-spacing: 0.14em; color: #8a7d6e; text-align: center; opacity: 0; transition: opacity 0.5s; }
+.pd-toast.on { opacity: 1; }
+
+/* below: the box itself, then inside it */
+.pd-sec { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(28px, 5vw, 72px); align-items: center; margin-top: clamp(64px, 9vw, 120px); }
+.pd-sec.flip .pd-win { order: 2; }
+.pd-win { position: relative; overflow: hidden; border-radius: 2px; background: #ebe6e1; }
+.pd-win img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pd-win::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 1.5px 2px 5px rgba(78, 58, 40, 0.22), inset -1px -1px 1px rgba(255, 255, 255, 0.7); }
+.pd-sec .pd-win { aspect-ratio: 1 / 1; }
+.pd-sec.flip .pd-win { aspect-ratio: 4 / 3; }
+.pd-sec h3 { font-size: clamp(21px, 2.2vw, 28px); font-weight: 400; letter-spacing: 0.14em; line-height: 1.7; color: #554c43; }
+.pd-sec .pd-en { display: block; font-family: var(--ja-script, cursive); font-weight: 700; font-size: 24px; color: var(--ja-ink2, #93897e); margin-bottom: 10px; letter-spacing: 0; }
+.pd-sec p { font-size: 14px; line-height: 2.2; letter-spacing: 0.06em; margin-top: 18px !important; }
+.pd-fine { margin-top: clamp(56px, 7vw, 90px) !important; text-align: center; font-size: 11.5px; letter-spacing: 0.14em; color: var(--ja-ink2, #93897e); }
+
+@media (max-width: 860px) {
+  .pd-gallery { position: static; }
+  .pd-sheet { --r: 18px; padding: 56px 22px 40px; }
+  .pd-top, .pd-sec { grid-template-columns: 1fr; }
+  .pd-sec.flip .pd-win { order: 0; }
+  .pd-name { font-size: 64px; }
+  .pd-close { top: 14px; right: 14px; width: 40px; height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) { .pd-lift, .pd-veil, .pd-main img { transition: none; } }
+.ct-link { cursor: pointer !important; }
+</style>
+
+<div class="pd" id="pd" role="dialog" aria-modal="true" aria-labelledby="pdName" lang="ja" aria-hidden="true">
+  <div class="pd-veil" data-close></div>
+  <div class="pd-scroll" data-close>
+    <div class="pd-lift">
+      <article class="pd-sheet" id="pdSheet" tabindex="-1"></article>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // the products. Words and prices are 落合's concept, not a shop: the page says so under the button.
+  const BEANS = '<svg viewBox="0 0 30 22" aria-hidden="true"><defs><linearGradient id="pdG" x1="0" y1="0" x2="1" y2="1">' +
+    '<stop offset="0" stop-color="#a27631"/><stop offset=".35" stop-color="#e7c77e"/><stop offset=".55" stop-color="#c59a4c"/><stop offset="1" stop-color="#9a6f2c"/></linearGradient></defs>' +
+    [[8, 6, 5.2, 3.6, -30], [20, 4.5, 4.4, 3.1, 20], [22.5, 14, 5.6, 3.9, -15], [10.5, 16, 3.6, 2.5, 35]].map(([x, y, a, b, r]) =>
+      `<g transform="translate(${x} ${y}) rotate(${r})"><ellipse rx="${a}" ry="${b}" fill="url(#pdG)"/><path d="M${-a * 0.7} 0 Q0 ${b * 0.5} ${a * 0.7} 0" fill="none" stroke="#7d5a22" stroke-width=".6" opacity=".7"/></g>`).join('') + '</svg>';
+  const PRODUCTS = {
+    apollo: {
+      no: 'No. I', en: 'The Sunlit Roast', name: 'Apollo', kana: 'アポロン　・　陽光の焙煎',
+      lead: '柑橘と白い花、野の蜂蜜。<br>澄んだ金色の余韻。',
+      desc: '朝の光を、一杯に。明るい柑橘の酸と白い花の香りに、野の蜂蜜のような甘さが重なり、最後に澄んだ金色の余韻が残ります。',
+      notes: ['シトラス', '白い花', '蜂蜜'],
+      profile: [['酸味', 4], ['甘み', 3], ['コク', 2], ['苦味', 1]],
+      spec: [['焙煎', '浅煎り'], ['内容', 'ドリップバッグ 2袋（各 12g）'], ['仕様', '型押しと金箔押しのギフトボックス'], ['淹れ方', 'ハンドドリップ、ストレートで']],
+      price: 3240,
+      photos: [['products/apollo/box.jpg', 'Apollo のギフトボックス。白い箱にアポロンの浮き彫りと金箔の珈琲豆'],
+               ['products/apollo/open.jpg', '箱をひらいたところ。二つのドリップバッグ'],
+               ['products/apollo/pouch.jpg', '紋を型押ししたドリップバッグ'],
+               ['products/apollo/detail.jpg', '浮き彫りと金箔押しの細部']],
+      story: { en: 'The box', title: '箱そのものが、<br>一枚のレリーフ。', img: 'products/apollo/detail.jpg', alt: '箱の浮き彫りと金箔押しの細部',
+               text: '白い紙に型押しで刻んだアポロンと、金の箔で押した四粒の珈琲豆。指先でなぞると、浮き彫りの起伏がそのまま伝わります。' },
+      inside: { en: 'Inside', title: 'ひらけば、<br>二つの朝。', img: 'products/apollo/open.jpg', alt: '箱の中の二つのドリップバッグ',
+               text: '箱の中には、ブランドの紋を型押しした二つのドリップバッグ。やわらかな手ざわりの白い袋に、一杯ずつの香りを閉じ込めました。' },
+    },
+  };
+
+  const pd = document.getElementById('pd'), sheet = document.getElementById('pdSheet');
+  let current = null, lastFocus = null, toastT = 0;
+  const yen = n => n.toLocaleString('ja-JP');
+
+  function render(p) {
+    sheet.innerHTML = `
+      <svg class="pd-frame" aria-hidden="true"></svg>
+      <button class="pd-close pd-boss" type="button" data-close aria-label="閉じる"></button>
+      <div class="pd-top">
+        <div class="pd-gallery">
+          <figure class="pd-main"><img alt=""><img alt="" style="opacity:0"></figure>
+          <div class="pd-thumbs" role="tablist" aria-label="写真">${p.photos.map(([src, alt], i) =>
+            `<button class="pd-thumb pd-boss" type="button" role="tab" aria-selected="${i === 0}" aria-label="${alt}" data-i="${i}"><img src="${src}" alt=""></button>`).join('')}</div>
+        </div>
+        <div class="pd-info">
+          <p class="pd-kicker">${BEANS}<span>${p.no}　${p.en}</span></p>
+          <h2 class="pd-name pd-raised" id="pdName" lang="en">${p.name}</h2>
+          <p class="pd-kana">${p.kana}</p>
+          <div class="pd-rule" aria-hidden="true"></div>
+          <p class="pd-lead">${p.lead}</p>
+          <p class="pd-desc">${p.desc}</p>
+          <ul class="pd-notes" aria-label="香り">${p.notes.map(t => `<li class="pd-boss">${t}</li>`).join('')}</ul>
+          <dl class="pd-profile">${p.profile.map(([k, v]) =>
+            `<dt>${k}</dt><dd class="pd-marks" aria-label="5段階中 ${v}">${[1, 2, 3, 4, 5].map(j => `<i class="${j <= v ? 'on pd-gold' : ''}"></i>`).join('')}</dd>`).join('')}</dl>
+          <dl class="pd-spec">${p.spec.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+          <div class="pd-buy">
+            <p class="pd-price"><span class="yen">¥</span>${yen(p.price)}<small>税込</small></p>
+            <div class="pd-qty pd-well" role="group" aria-label="数量">
+              <button class="pd-boss" type="button" data-q="-1" aria-label="ひとつ減らす">−</button><output aria-live="polite">1</output><button class="pd-boss" type="button" data-q="1" aria-label="ひとつ増やす">+</button>
+            </div>
+            <button class="pd-cart pd-boss" type="button">カートに入れる</button>
+            <p class="pd-toast" role="status"></p>
+          </div>
+        </div>
+      </div>
+      <section class="pd-sec">
+        <figure class="pd-win"><img src="${p.story.img}" alt="${p.story.alt}" loading="lazy"></figure>
+        <div><h3><span class="pd-en" lang="en">${p.story.en}</span>${p.story.title}</h3><p>${p.story.text}</p></div>
+      </section>
+      <section class="pd-sec flip">
+        <figure class="pd-win"><img src="${p.inside.img}" alt="${p.inside.alt}" loading="lazy"></figure>
+        <div><h3><span class="pd-en" lang="en">${p.inside.en}</span>${p.inside.title}</h3><p>${p.inside.text}</p></div>
+      </section>
+      <p class="pd-fine">このサイトは架空のブランドのコンセプトサイトです。実際のご購入はできません。</p>`;
+    // the gallery: the big window crossfades between two pictures
+    const [a, b] = sheet.querySelectorAll('.pd-main img');
+    let front = a;
+    a.src = p.photos[0][0]; a.alt = p.photos[0][1];
+    sheet.querySelectorAll('.pd-thumb').forEach(t => t.addEventListener('click', () => {
+      const i = +t.dataset.i, [src, alt] = p.photos[i];
+      sheet.querySelectorAll('.pd-thumb').forEach(o => o.setAttribute('aria-selected', o === t));
+      if (front.getAttribute('src') === src) return;
+      const back = front === a ? b : a;
+      back.onload = () => { back.style.opacity = 1; front.style.opacity = 0; front = back; };
+      back.src = src; back.alt = alt;
+    }));
+    let q = 1;
+    const out = sheet.querySelector('.pd-qty output');
+    sheet.querySelectorAll('[data-q]').forEach(btn => btn.addEventListener('click', () => { q = Math.min(9, Math.max(1, q + +btn.dataset.q)); out.textContent = q; }));
+    const toast = sheet.querySelector('.pd-toast');
+    sheet.querySelector('.pd-cart').addEventListener('click', () => {
+      toast.textContent = 'コンセプトサイトのため、実際のご購入はできません。';
+      toast.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => toast.classList.remove('on'), 3600);
+    });
+    frame();
+  }
+
+  // the moulding: two raised lines following the cut corners, each a pale edge above and a soft shade below
+  function frame() {
+    const svg = sheet.querySelector('.pd-frame');
+    if (!svg) return;
+    const w = sheet.offsetWidth, h = sheet.offsetHeight, r = parseFloat(getComputedStyle(sheet).getPropertyValue('--r')) || 26;
+    const path = d => {
+      const rho = r + d, a = Math.sqrt(rho * rho - d * d);
+      return `M${a},${d} H${w - a} A${rho},${rho} 0 0 0 ${w - d},${a} V${h - a} A${rho},${rho} 0 0 0 ${w - a},${h - d} H${a} A${rho},${rho} 0 0 0 ${d},${h - a} V${a} A${rho},${rho} 0 0 0 ${a},${d} Z`;
+    };
+    const line = (d, wd) => `<path d="${path(d)}" transform="translate(1 1.3)" fill="none" stroke="rgba(84,62,42,.26)" stroke-width="${wd}" filter="url(#pdSoft)"/>` +
+      `<path d="${path(d)}" transform="translate(-.7 -.7)" fill="none" stroke="rgba(255,255,255,.95)" stroke-width="${wd * 0.8}"/>` +
+      `<path d="${path(d)}" fill="none" stroke="#efe9e4" stroke-width="${wd * 0.7}"/>`;
+    const m = w < 600 ? 9 : 14;
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    svg.innerHTML = '<defs><filter id="pdSoft" x="-2%" y="-2%" width="104%" height="104%"><feGaussianBlur stdDeviation=".7"/></filter></defs>' + line(m, 2.4) + line(m + 7, 1.4);
+  }
+  addEventListener('resize', () => { if (current) frame(); });
+
+  function open(n) {
+    const p = PRODUCTS[n];
+    if (!p) return;
+    if (current !== n) { render(p); current = n; }
+    lastFocus = document.activeElement;
+    pd.querySelector('.pd-scroll').scrollTop = 0;
+    pd.classList.add('open'); pd.setAttribute('aria-hidden', 'false');
+    document.documentElement.style.overflow = 'hidden';
+    requestAnimationFrame(frame);
+    setTimeout(() => sheet.focus({ preventScroll: true }), 60);
+  }
+  function close() {
+    if (!pd.classList.contains('open')) return;
+    pd.classList.remove('open'); pd.setAttribute('aria-hidden', 'true');
+    document.documentElement.style.overflow = '';
+    if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
+  }
+  // close on the veil, the empty margin round the card, the × and Escape; never on the card itself
+  pd.addEventListener('click', e => { const t = e.target.closest('[data-close]'); if (t && (t.classList.contains('pd-close') || e.target === t)) close(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  window.DM_PRODUCT = { has: n => n in PRODUCTS, open, close };
 })();
 </script>
 </body></html>

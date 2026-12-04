@@ -124,8 +124,18 @@
       const inBox = b.px > -0.02 && b.px < 1.02 && b.py > -0.02 && b.py < 1.02;
       b.hoverT = b.show > 0.95 && (onLetters(b, b.px, b.py) || (b.hoverT && inBox)) ? 1 : 0;
     }
+    // 落合 2026-12-04: a card whose coffee has a product sheet opens it when its words are clicked
+    const P = window.DM_PRODUCT;
+    host.classList.toggle('ct-link', !!P && blocks.some(b => b.hoverT && P.has(b.n)));
   }
-  const off = () => { for (const b of blocks) b.hoverT = 0; };
+  host.addEventListener('click', e => {
+    const P = window.DM_PRODUCT;
+    if (!P) return;
+    track(e);
+    const b = blocks.find(b => b.hoverT && P.has(b.n));
+    if (b) P.open(b.n);
+  });
+  const off = () => { for (const b of blocks) b.hoverT = 0; host.classList.remove('ct-link'); };
   host.addEventListener('pointermove', track);
   host.addEventListener('pointerenter', track);
   host.addEventListener('pointerdown', track);

@@ -1367,6 +1367,8 @@ cardtext = (root / 'tools/card_text.html').read_text().replace('@CARDTEXT@', (S 
 src += '\n' + panel + '\n' + (root / 'tools/chest_editor.html').read_text() + '\n' + cardtext
 # 落合 2026-12-04: Japanese notes for the Vercel site (a hint under the waiting crest, a colophon below the relief)
 src += '\n' + (root / 'tools/ja_notes.html').read_text()
+# 落合 2026-12-04: the product sheet, opened by clicking a card's words (first: Apollo)
+src += '\n' + (root / 'tools/product.html').read_text()
 (S / 'choose.html').write_text(src)
 head = '<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body>'
 (S / 'choose_preview.html').write_text(head + src + '</body></html>')

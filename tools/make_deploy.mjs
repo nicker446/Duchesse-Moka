@@ -63,7 +63,7 @@ fs.writeFileSync(path.join(out, 'pc.html'), pc + pcSrc + '\n</body>\n</html>\n')
 
 // the pictures: everything in site/ but its other pages and the phone mock-up
 for (const e of fs.readdirSync(site, { withFileTypes: true })) {
-  if (e.isDirectory()) { if (e.name === 'cards' || e.name === 'cardtext') fs.cpSync(path.join(site, e.name), path.join(out, e.name), { recursive: true }); continue; }
+  if (e.isDirectory()) { if (['cards', 'cardtext', 'products'].includes(e.name)) fs.cpSync(path.join(site, e.name), path.join(out, e.name), { recursive: true }); continue; }
   if (/\.(jpg|png|json)$/.test(e.name)) fs.copyFileSync(path.join(site, e.name), path.join(out, e.name));
 }
 console.log('deploy/ written:', fs.readdirSync(out).length, 'entries');
