@@ -701,3 +701,6 @@
     - 以后保存涂色时会记下挪动量，下次载入时不会再挪一次。
     - 落合保存在数据库里的原件没有改。
   - 测试：本地 1440×900，用 `assets/gold/paint_2026-11-30.png` 模拟数据库里那份涂色。修前和落合截图里的错位一样；修后金色在陶罐和发带上；没有页面报错。对比截图 `docs/v83_goddess_gold_follows.jpg`（左修前，右修后）。
+- **产品参考图（2026-12-04）**：落合要四张卡片的单独图片，交给 ChatGPT 生成对应的产品实拍图，为下一步做产品页面准备。
+  - 从电脑版 `site/base.jpg` 按 `site/cards/rects.json` 的卡片范围裁出，放大 2 倍，并叠上 `site/cardtext/` 里静止状态的咖啡介绍字。
+  - 存在 `docs/product_refs/`：`1_Apollo_SunlitRoast.jpg`（2116×1040）、`2_Dionysus_WineDarkRoast.jpg`（1058×1360）、`3_Demeter_HarvestRoast.jpg`（1058×1360）、`4_Athena_DeepRoast.jpg`（2116×856）。网站本身没有改动。
