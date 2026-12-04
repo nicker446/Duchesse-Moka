@@ -1253,7 +1253,7 @@ body.painting .relief { cursor: none !important; }
       const im = new Image();
       im.onload = () => {
         const c = document.createElement('canvas'); c.width = PAINT_W; c.height = PAINT_H;
-        const g = c.getContext('2d'); g.drawImage(im, 0, -PAINT_Y0);
+        const g = c.getContext('2d'); g.drawImage(im, 0, -PAINT_Y0, 1166, window.DM_RH);
         const d = g.getImageData(0, 0, PAINT_W, PAINT_H);
         for (let i = 0; i < d.data.length; i += 4) { d.data[i + 3] = d.data[i]; d.data[i] = d.data[i + 1] = d.data[i + 2] = 255; }
         pctx.clearRect(0, 0, PAINT_W, PAINT_H); pctx.putImageData(d, 0, 0); paintChanged(true); res();
@@ -1278,7 +1278,7 @@ body.painting .relief { cursor: none !important; }
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min((now - last) / 1000, 0.1); last = now; clockT += dt;
-    if (upQ.length) { if (!glShown) canvas.style.visibility = 'hidden'; renderer.initTexture(upQ.shift()); loaded++; }   // (also while the wall is out of sight)
+    if (upQ.length) { const t = upQ.shift(); if (!glShown) canvas.style.visibility = 'hidden'; try { renderer.initTexture(t); } catch (e) {} loaded++; }   // (also while the wall is out of sight)
     if (!visible || window.DM_PAUSE) return;
     if (loaded < (MOBILE ? 3 : 10)) return;
     if (!glShown) { glShown = true; canvas.style.visibility = ''; }

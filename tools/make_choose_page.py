@@ -1406,7 +1406,12 @@ src = src.replace(a, "const upQ = []; let glShown = false;\n  const tex = (url, 
 a = "    if (!visible || window.DM_PAUSE) return;\n    if (loaded < (MOBILE ? 3 : 10)) return;"
 assert src.count(a) == 1
 # (the canvas is kept out of sight while they go up: a canvas that has only been given pictures shows black, not the paper)
-src = src.replace(a, "    if (upQ.length) { if (!glShown) canvas.style.visibility = 'hidden'; renderer.initTexture(upQ.shift()); loaded++; }   // (also while the wall is out of sight)\n    if (!visible || window.DM_PAUSE) return;\n    if (loaded < (MOBILE ? 3 : 10)) return;\n    if (!glShown) { glShown = true; canvas.style.visibility = ''; }")
+src = src.replace(a, "    if (upQ.length) { const t = upQ.shift(); if (!glShown) canvas.style.visibility = 'hidden'; try { renderer.initTexture(t); } catch (e) {} loaded++; }   // (also while the wall is out of sight)\n    if (!visible || window.DM_PAUSE) return;\n    if (loaded < (MOBILE ? 3 : 10)) return;\n    if (!glShown) { glShown = true; canvas.style.visibility = ''; }")
+# the gold map is drawn into the cards' paint layer at the relief's size, whatever size the picture is (the phone view
+# of the desktop page sends a smaller one)
+a = "g.drawImage(im, 0, -PAINT_Y0);"
+assert src.count(a) == 1
+src = src.replace(a, "g.drawImage(im, 0, -PAINT_Y0, 1166, window.DM_RH);")
 # 落合 2026-12-04 (the desktop page stuttered as it loaded on a phone): every picture is decoded off the main thread before
 # it is handed to the GPU (three.js would otherwise decode it in the middle of a frame, ~0.5 s for the big maps)
 a = '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>'
