@@ -45,6 +45,14 @@ def sub(old, new, count=1):
 # ---------- page ----------
 sub('<title>Duchesse Moka</title>', '<title>Duchesse Moka · 卡牌出场四方案</title>')
 sub('background: var(--wall) url("base.jpg") center / cover no-repeat;', 'background: var(--wall) url("base_plain.jpg") center / cover no-repeat;')
+# 落合 2026-12-05 (opening on a slow connection): the canvas stays hidden until its pictures are in, instead of showing
+# black until the first of them arrives; if WebGL cannot start, the relief's picture is the page again, not the bare paper
+sub("""  if (!window.THREE) return; // static background image stays as the fallback""",
+    """  if (!window.THREE) { document.documentElement.classList.remove('dm-opening'); return; } // static background image stays as the fallback""")
+sub("""  } catch (e) { return; }
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));""", """  } catch (e) { document.documentElement.classList.remove('dm-opening'); return; }
+  canvas.style.visibility = 'hidden';   // shown once the pictures are in (see frame())
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));""")
 sub('</style>', '''
 .crest-hot { cursor: pointer !important; }
 .chooser[hidden] { display: none; }
@@ -113,6 +121,9 @@ sub('</main>', '''</main>
 # ---------- phones: the same page on the phone layout ----------
 sub("""    window.DM_MOBILE = mq.matches;""", """    window.DM_PHONE = mq.matches; window.DM_MOBILE = false;      // 落合 2026-12-01: phones run everything too, on their own layout
     window.DM_L = window.DM_PHONE ? @L_PHONE@ : @L_DESK@;
+    // 落合 2026-12-05: on a slow connection the relief's picture showed behind the crest before the opening could draw
+    // the bare paper; while the opening is still to come, the page's background is the bare paper itself
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('dm-opening');
     window.DM_RH = window.DM_L.RH;
     window.DM_PF = n => window.DM_PHONE ? n.replace(/\\.(jpg|png)$/, '_p.$1') : n;""")
 sub("""      t = setTimeout(() => { if (mq.matches !== window.DM_MOBILE) location.reload(); }, 400);""",
@@ -126,7 +137,10 @@ sub("""@media (max-width: 820px) { .chooser, .painter { display: none; } }""", "
 @media (max-width: 820px) {
   main { height: auto; min-height: 100svh; display: block; overflow: hidden; overflow: clip; }
   .relief { aspect-ratio: 1166 / @PHONE_H@; width: 100%; cursor: default; background-image: url("base_plain_p.jpg"); }
-}""")
+}
+/* until the opening has drawn its first frame, the bare paper (not the relief) is behind the crest */
+html.dm-opening .relief { background-image: url("base_blank.jpg"); }
+@media (max-width: 820px) { html.dm-opening .relief { background-image: url("base_blank_p.jpg"); } }""")
 
 # ---------- shared GLSL ----------
 # ink simulation (one step); R = beans, G = panels.  cardfx: r = carving (figure or frame), g = height, b = figure
@@ -839,7 +853,7 @@ SEQ = r'''
     }
     for (let i = 0; i < 4; i++) U.uObj.value[i].z = objStart[i] < 0 ? -1 : clockT - objStart[i];
     if (INTRO.stage === 'finishing' && clockT - INTRO.allAt > 3.6 && objStart.every(t => t >= 0 && clockT - t > 3.3)) {
-      INTRO.stage = 'done'; U.uIntroOn.value = 0; lockScroll(false);
+      INTRO.stage = 'done'; U.uIntroOn.value = 0; lockScroll(false); document.documentElement.classList.remove('dm-opening');
     }
     return true;
   }
@@ -1395,7 +1409,7 @@ assert src.count(a) == 1
 src = src.replace(a, "await db.doc('chest/mask').set({ asset: up.id, savedAt: new Date().toISOString(), w: C.W, h: C.H, layout: %s });" % json.dumps(_lp.P['savedAt']))
 # 落合 2026-12-04 ("产品展示页面弹出非常卡"): while a product sheet covers the wall, the wall stops drawing (window.DM_PAUSE)
 for a, b in [("    if (!visible) return;\n    if (loaded < (MOBILE ? 3 : 10)) return;", "    if (!visible || window.DM_PAUSE) return;\n    if (loaded < (MOBILE ? 3 : 10)) return;"),
-             ("    if (!visible || loaded < 2) return;", "    if (!visible || loaded < 2 || window.DM_PAUSE) return;")]:
+             ("    if (!visible || loaded < 2) return;", "    if (!visible || loaded < 2 || window.DM_PAUSE) return;\n    window.DM_CREST_IN = true;   // the crest is drawn: its hint may show (tools/ja_notes.html)")]:
     assert src.count(a) == 1, a
     src = src.replace(a, b)
 # 落合 2026-12-04 ("边框收到红线这个位置，红线以下都不要了，宝箱下面直接衔接产品卡片"): the first panel is shorter

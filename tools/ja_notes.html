@@ -96,7 +96,7 @@
   const t0 = performance.now();
   setInterval(() => {
     const I = window.DM_INTRO;
-    hint.classList.toggle('on', !!I && I.stage === 'waiting' && performance.now() - t0 > 1600);
+    hint.classList.toggle('on', !!I && I.stage === 'waiting' && !!window.DM_CREST_IN && performance.now() - t0 > 1600);   // 落合 2026-12-05: not before the crest itself
   }, 150);
 })();
 </script>
