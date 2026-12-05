@@ -17,6 +17,12 @@ const swap = (a, b) => {
   if (n !== 1) throw new Error(`expected once, found ${n}: ${a.slice(0, 60)}`);
   src = src.replace(a, b);
 };
+// the working tools (painter, chest editor) read the full relief for themselves; on the public site only with ?tune
+{ const n = src.split("baseIm.src = 'base.jpg';").length - 1; if (n !== 2) throw new Error('tools base.jpg: ' + n); }
+src = src.replaceAll("baseIm.src = 'base.jpg';", "if (document.documentElement.classList.contains('tune')) baseIm.src = 'base.jpg';");
+// 落合 2026-12-05: the crest shows the page loading, so it reads its light WebP copy (tools/make_phone_view.py)
+{ const n = src.split('logo.png').length - 1; if (n !== 4) throw new Error('logo.png: ' + n); }
+src = src.replaceAll('logo.png', 'logo.webp');
 // its own head comes from here
 swap('<meta charset="utf-8">\n<title>Duchesse Moka · 卡牌出场四方案</title>\n', '');
 swap('aria-label="Duchesse Moka 石膏浮雕：拱门里刻着品牌字样，骑士与女神守着一只装满咖啡豆的希腊纹宝匣。鼠标划过处会显出金属光泽，碰到字样时字会变成金色并浮起。"',
@@ -64,7 +70,7 @@ fs.writeFileSync(path.join(out, 'pc.html'), pc + pcSrc + '\n</body>\n</html>\n')
 // the pictures: everything in site/ but its other pages and the phone mock-up
 for (const e of fs.readdirSync(site, { withFileTypes: true })) {
   if (e.isDirectory()) { if (['cards', 'cardtext', 'products', 'wallhead'].includes(e.name)) fs.cpSync(path.join(site, e.name), path.join(out, e.name), { recursive: true }); continue; }
-  if (/\.(jpg|png|json)$/.test(e.name)) fs.copyFileSync(path.join(site, e.name), path.join(out, e.name));
+  if (/\.(jpg|png|json|webp)$/.test(e.name)) fs.copyFileSync(path.join(site, e.name), path.join(out, e.name));
 }
 
 // 落合 2026-12-04: on a phone the full desktop page was far too heavy ("一进去完全动不了，加载太慢了"). /pc is now a

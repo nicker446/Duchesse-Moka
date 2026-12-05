@@ -134,7 +134,13 @@
     const P = window.DM_PRODUCT;
     if (!P) return;
     track(e);
-    const b = blocks.find(b => b.hoverT && P.has(b.n));
+    let b = blocks.find(b => b.hoverT && P.has(b.n));
+    // 落合 2026-12-05: on a phone people tapped the gold on a card (the scales, the cup, the urn) and nothing happened;
+    // there the whole card opens its coffee, wherever it is tapped
+    if (!b && PHONE && window.DM_L) {
+      const r = host.getBoundingClientRect(), u = (e.clientX - r.left) / r.width, v = 1 - (e.clientY - r.top) / r.height;
+      b = blocks.find((bb, i) => { const q = window.DM_L.rects[i]; return bb.show > 0.95 && P.has(bb.n) && u >= q[0] && u <= q[2] && v >= q[1] && v <= q[3]; });
+    }
     if (b) P.open(b.n);
   });
   const off = () => { for (const b of blocks) b.hoverT = 0; host.classList.remove('ct-link'); };

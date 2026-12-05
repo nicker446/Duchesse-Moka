@@ -43,7 +43,8 @@ def sub(old, new, count=1):
     src = src.replace(old, new)
 
 # ---------- page ----------
-sub('<title>Duchesse Moka</title>', '<title>Duchesse Moka · 卡牌出场四方案</title>')
+sub('<title>Duchesse Moka</title>', '''<title>Duchesse Moka · 卡牌出场四方案</title>
+<script>if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('dm-opening');</script>''')
 sub('background: var(--wall) url("base.jpg") center / cover no-repeat;', 'background: var(--wall) url("base_plain.jpg") center / cover no-repeat;')
 # 落合 2026-12-05 (opening on a slow connection): the canvas stays hidden until its pictures are in, instead of showing
 # black until the first of them arrives; if WebGL cannot start, the relief's picture is the page again, not the bare paper
@@ -121,9 +122,6 @@ sub('</main>', '''</main>
 # ---------- phones: the same page on the phone layout ----------
 sub("""    window.DM_MOBILE = mq.matches;""", """    window.DM_PHONE = mq.matches; window.DM_MOBILE = false;      // 落合 2026-12-01: phones run everything too, on their own layout
     window.DM_L = window.DM_PHONE ? @L_PHONE@ : @L_DESK@;
-    // 落合 2026-12-05: on a slow connection the relief's picture showed behind the crest before the opening could draw
-    // the bare paper; while the opening is still to come, the page's background is the bare paper itself
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('dm-opening');
     window.DM_RH = window.DM_L.RH;
     window.DM_PF = n => window.DM_PHONE ? n.replace(/\\.(jpg|png)$/, '_p.$1') : n;""")
 sub("""      t = setTimeout(() => { if (mq.matches !== window.DM_MOBILE) location.reload(); }, 400);""",
@@ -138,9 +136,12 @@ sub("""@media (max-width: 820px) { .chooser, .painter { display: none; } }""", "
   main { height: auto; min-height: 100svh; display: block; overflow: hidden; overflow: clip; }
   .relief { aspect-ratio: 1166 / @PHONE_H@; width: 100%; cursor: default; background-image: url("base_plain_p.jpg"); }
 }
-/* until the opening has drawn its first frame, the bare paper (not the relief) is behind the crest */
-html.dm-opening .relief { background-image: url("base_blank.jpg"); }
-@media (max-width: 820px) { html.dm-opening .relief { background-image: url("base_blank_p.jpg"); } }""")
+/* 落合 2026-12-05: until the opening has drawn its first frame, the bare paper (not the relief) is behind the crest. At
+   first only the paper's own colour: its picture waits until the crest's pictures are in (dm-paper), so that the crest,
+   which shows the page loading, comes first */
+html.dm-opening .relief { background-image: none; background-color: #f3efeb; }
+html.dm-opening.dm-paper .relief { background-image: url("base_blank.jpg"); }
+@media (max-width: 820px) { html.dm-opening.dm-paper .relief { background-image: url("base_blank_p.jpg"); } }""")
 
 # ---------- shared GLSL ----------
 # ink simulation (one step); R = beans, G = panels.  cardfx: r = carving (figure or frame), g = height, b = figure
@@ -1217,41 +1218,67 @@ sub('''  window.DM_RELIEF = { params, DEFAULTS, apply: applyParams };''', '''  w
 
 # ---------- crest: a click on the letters starts it, and the crest gives a little under it ----------
 sub('''    host.addEventListener('pointerleave', () => { inHost = false; nearT = 0; hoverT = 0; });''', '''    host.addEventListener('pointerleave', () => { inHost = false; nearT = 0; hoverT = 0; host.classList.remove('crest-hot'); });
-    host.addEventListener('pointermove', () => host.classList.toggle('crest-hot', onLetters(px, py)));
-    host.addEventListener('click', e => { track(e); const I = window.DM_INTRO; if (onLetters(px, py) && I && I.stage === 'waiting') { pressAt = performance.now(); I.click(); } });''')
-sub('''    uniform float uGold, uLift, uAspect, uTime, uRest, uTone, uGrain, uSatin, uSparkle;''', '''    uniform float uGold, uLift, uAspect, uTime, uRest, uTone, uGrain, uSatin, uSparkle, uFunnel;''')
+    host.addEventListener('pointermove', () => host.classList.toggle('crest-hot', onLetters(px, py) && !(window.DM_INTRO && window.DM_INTRO.stage === 'waiting')));
+    host.addEventListener('click', e => { track(e); const I = window.DM_INTRO; if (onLetters(px, py) && I && I.stage === 'waiting' && window.DM_READY) { pressAt = performance.now(); I.click(); } });''')
+sub('''    uniform float uGold, uLift, uAspect, uTime, uRest, uTone, uGrain, uSatin, uSparkle;''', '''    uniform float uGold, uLift, uAspect, uTime, uRest, uTone, uGrain, uSatin, uSparkle, uInk;
+    float iHash(vec2 p){ return fract(sin(dot(p, vec2(41.31, 289.17))) * 15731.743); }
+    float iNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(iHash(i), iHash(i + vec2(1, 0)), f.x), mix(iHash(i + vec2(0, 1)), iHash(i + vec2(1, 1)), f.x), f.y); }
+    float iFbm(vec2 p){ float s = 0.0, a = 0.5; for (int k = 0; k < 5; k++) { s += a * iNoise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return s; }''')
 sub('''      vec3 gold = body + mix(gMid, gHigh, 0.6) * (satin * (uSatin + 0.2 * uLift) + rim * 0.45) * uTone + vec3(1.0, 0.94, 0.78) * sparkle;''',
-    '''      vec3 gold = body + mix(gMid, gHigh, 0.6) * (satin * (uSatin + 0.2 * max(uLift, uFunnel)) + rim * 0.45) * uTone + vec3(1.0, 0.94, 0.78) * sparkle;''')
+    '''      vec3 gold = body + mix(gMid, gHigh, 0.6) * (satin * (uSatin + 0.2 * max(uLift, uInk)) + rim * 0.45) * uTone + vec3(1.0, 0.94, 0.78) * sparkle;''')
 sub('''    lx = ease(lx, inHost ? px : 0.2, 12, dt);
     ly = ease(ly, inHost ? py : -0.4, 12, dt);''', '''    // at the top of the page the gold crest is lit as if the pointer rested on it (落合: keep this light always)
     const fG = window.DM_GOLD ? window.DM_GOLD.crest : 0, tt = now / 1000;
     // the light stays on the letters, where a hovering pointer would be; it follows the pointer only while that is on them
     lx = ease(lx, hoverT ? px : 0.2 + fG * 0.3, 12, dt);
     ly = ease(ly, hoverT ? py : -0.4 + fG * 0.82, 12, dt);''')
-sub('''      vec3 col = mix(plaster, gold, uGold);''', '''      // the gold the page keeps at the top: as the reader scrolls on it draws down into a funnel at the crest's foot
-      vec2 fq = vUv * vec2(9.0, 6.0);
-      vec2 fi = floor(fq), ff = fract(fq); ff = ff * ff * (3.0 - 2.0 * ff);
-      float vn = mix(mix(hash(fi), hash(fi + vec2(1, 0)), ff.x), mix(hash(fi + vec2(0, 1)), hash(fi + vec2(1, 1)), ff.x), ff.y);
-      float dF = length((vUv - vec2(0.5, 0.02)) * vec2(uAspect, 1.0)) + 0.08 * vn;
-      float Rf = uFunnel * 1.32;
-      float funnel = smoothstep(Rf + 0.015, Rf - 0.06, dF);
-      vec3 col = mix(plaster, gold, max(uGold, funnel));''')
+sub('''      vec3 col = mix(plaster, gold, uGold);''', '''      // 落合 2026-12-05: the crest's gold moves like ink through wet paper. While the page loads it spreads out from the
+      // crest's heart (the crest is the loading); scrolling on, it draws back the same way, and spreads again on the way up.
+      // The front is a distance from the heart pushed about by warped noise, so it fingers out; just ahead of it the
+      // plaster takes a faint warm bleed, and the newest gold at the front is a shade deeper, as wet ink is.
+      float tI = uTime * 0.06;
+      vec2 wI = vec2(iFbm(vUv * 2.6 + tI), iFbm(vUv * 2.6 + vec2(5.2, 1.3) - tI));
+      float dI = length((vUv - vec2(0.5, 0.5)) * vec2(uAspect, 1.0)) + 0.34 * (iFbm(vUv * 3.6 + 2.2 * wI) - 0.5) + 0.05 * (iNoise(vUv * 30.0) - 0.5);
+      float dMax = 0.5 * length(vec2(uAspect, 1.0)) + 0.25;
+      float R = uInk * (dMax + 0.27) - 0.27;
+      float inkIn = smoothstep(R + 0.012, R - 0.05, dI);
+      float bleed = smoothstep(R + 0.11, R + 0.005, dI) * (1.0 - inkIn);
+      float front = inkIn * smoothstep(R - 0.12, R - 0.01, dI);
+      vec3 col = mix(plaster, gold, max(uGold, inkIn));
+      col = mix(col, col * vec3(0.84, 0.8, 0.72), front * 0.55 * (1.0 - uGold));
+      col = mix(col, plaster * vec3(0.985, 0.95, 0.87), bleed * 0.75 * (1.0 - uGold));''')
 sub('''      uRest: { value: 0.76 }, uTone: { value: 1 }, uGrain: { value: 0.2 }, uSatin: { value: 0.38 }, uSparkle: { value: 0.55 },''',
-    '''      uRest: { value: 0.76 }, uTone: { value: 1 }, uGrain: { value: 0.2 }, uSatin: { value: 0.38 }, uSparkle: { value: 0.55 }, uFunnel: { value: 0 },''')
+    '''      uRest: { value: 0.76 }, uTone: { value: 1 }, uGrain: { value: 0.2 }, uSatin: { value: 0.38 }, uSparkle: { value: 0.55 }, uInk: { value: 0 },''')
 sub('''    u.uGold.value = gold; u.uLift.value = lift;''', '''    u.uGold.value = gold; u.uLift.value = lift;
-    // the opening: in the middle of the screen, plaster, until clicked; then it turns gold and glides home
+    // the opening (落合 2026-12-05: people took the waiting crest for a loading sign and waited outside it): the crest is
+    // the loading. In the middle of the screen, gold spreads through it like ink as the pictures come in; once they are
+    // all in and the crest is full, it presses in a little and glides home by itself, and the page opens
     const I = window.DM_INTRO, stg = I ? I.stage : 'done';
-    let fun = window.DM_GOLD ? window.DM_GOLD.crest : 0;
+    let inkT = window.DM_GOLD ? window.DM_GOLD.crest : 0;
+    if (stg === 'waiting' && lastStg !== 'waiting') { loadP = 0; fullAt = -1; }
+    lastStg = stg;
+    if (stg === 'waiting') {
+      loadP = Math.min(0.08 + 0.92 * (window.DM_LOAD || 0), loadP + dt / 2.2);     // never ahead of the pictures; at least 2.2 s
+      inkT = 1 - Math.pow(1 - loadP, 1.3);                                         // fast at first, slowing as it fills, as ink does
+      if (loadP > 0.999 && window.DM_READY) {
+        if (fullAt < 0) fullAt = now;
+        else if (now - fullAt > 400) { pressAt = now; I.click(); }
+      }
+    }
     if (stg === 'waiting' || stg === 'flying') {
       const k = stg === 'waiting' ? 0 : Math.min((now - I.flyAtWall) / 1700, 1), e = k * k * k * (k * (k * 6 - 15) + 10);
-      fun = stg === 'waiting' ? 0 : Math.min(1, k * 1.6);
+      if (stg === 'flying') inkT = 1;
       const hr = host.getBoundingClientRect();
       const dx = innerWidth / 2 - (hr.left + wrap.offsetLeft + wrap.offsetWidth / 2), dy = innerHeight / 2 - (hr.top + wrap.offsetTop + wrap.offsetHeight / 2);
       wrap.style.transform = `translate(${(dx * (1 - e)).toFixed(1)}px, ${(dy * (1 - e)).toFixed(1)}px) scale(${(1.12 - 0.12 * e).toFixed(4)})`;
     } else if (wrap.style.transform) wrap.style.transform = '';
-    u.uFunnel.value = fun;''')
+    // the shown ink follows at the pace ink spreads, not faster; while loading it is drawn as the loading goes
+    ink = stg === 'waiting' ? inkT : ink + Math.max(-0.55 * dt, Math.min(0.55 * dt, (inkT - ink) * 2.5 * dt));
+    u.uInk.value = ink;''')
 sub('''    gold = ease(gold, hoverT, 6, dt);''', '''    gold = ease(gold, window.DM_INTRO && window.DM_INTRO.stage === 'waiting' ? 0 : hoverT, 6, dt);   // plaster until clicked''')
-sub('''  let inHost = false, px = 0.5, py = 0.5, nearT = 0, hoverT = 0;''', '''  let inHost = false, px = 0.5, py = 0.5, nearT = 0, hoverT = 0, pressAt = -1e9;''')
+sub('''  let inHost = false, px = 0.5, py = 0.5, nearT = 0, hoverT = 0;''', '''  let inHost = false, px = 0.5, py = 0.5, nearT = 0, hoverT = 0, pressAt = -1e9;
+  let loadP = 0, fullAt = -1, lastStg = '', ink = 0;''')
 sub('''    crest.style.transform = `translateY(${(-CP.lift * lift).toFixed(2)}%) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale(${(1 + CP.grow * lift).toFixed(4)})`;''',
     '''    const pk = Math.min((now - pressAt) / 520, 1), press = pk < 1 ? Math.sin(Math.PI * pk) * Math.exp(-pk * 2.2) : 0;   // pressed in, springs back
     crest.style.transform = `translateY(${(-CP.lift * lift * (1 - press)).toFixed(2)}%) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale(${(1 + CP.grow * lift - 0.05 * press).toFixed(4)})`;''')
@@ -1445,7 +1472,7 @@ src = src.replace(a, "const upQ = []; let glShown = false;\n  const tex = (url, 
 a = "    if (!visible || window.DM_PAUSE) return;\n    if (loaded < (MOBILE ? 3 : 10)) return;"
 assert src.count(a) == 1
 # (the canvas is kept out of sight while they go up: a canvas that has only been given pictures shows black, not the paper)
-src = src.replace(a, "    if (upQ.length) { const t = upQ.shift(); if (!glShown) canvas.style.visibility = 'hidden'; try { renderer.initTexture(t); } catch (e) {} loaded++; }   // (also while the wall is out of sight)\n    if (!visible || window.DM_PAUSE) return;\n    if (loaded < (MOBILE ? 3 : 10)) return;\n    if (!glShown) { glShown = true; canvas.style.visibility = ''; }")
+src = src.replace(a, "    if (upQ.length) { const t = upQ.shift(); if (!glShown) canvas.style.visibility = 'hidden'; try { renderer.initTexture(t); } catch (e) {} loaded++; window.DM_LOAD = Math.min(1, loaded / (MOBILE ? 3 : 10)); }   // (also while the wall is out of sight)\n    if (!visible || window.DM_PAUSE) return;\n    if (loaded < (MOBILE ? 3 : 10)) return;\n    if (!glShown) { glShown = true; canvas.style.visibility = ''; window.DM_READY = true; }")
 # the gold map is drawn into the cards' paint layer at the relief's size, whatever size the picture is (the phone view
 # of the desktop page sends a smaller one)
 a = "g.drawImage(im, 0, -PAINT_Y0);"
@@ -1460,11 +1487,19 @@ src = src.replace(a, a + """
 (() => {
   if (!window.THREE || !THREE.ImageLoader) return;
   const load = THREE.ImageLoader.prototype.load;
+  // 落合 2026-12-05: the crest is the loading, so its two pictures come first; every other picture the GPU takes waits
+  // until they are in (or 6 s at most), instead of sharing a slow connection with them
+  const CREST = /(^|\/)logo(_normal)?\.(png|jpg|webp)(\?|$)/, wait = [];
+  let open = !document.documentElement.classList.contains('dm-opening'), crestIn = 0;
+  const openGate = () => { if (open) return; open = true; document.documentElement.classList.add('dm-paper'); wait.splice(0).forEach(f => f()); };
+  if (open) document.documentElement.classList.add('dm-paper'); else setTimeout(openGate, 6000);
   THREE.ImageLoader.prototype.load = function (url, onLoad, onProgress, onError) {
-    return load.call(this, url, img => {
-      const go = () => onLoad && onLoad(img);
+    const run = () => load.call(this, url, img => {
+      const go = () => { if (CREST.test(url) && ++crestIn >= 2) openGate(); if (onLoad) onLoad(img); };
       if (img && img.decode) img.decode().then(go, go); else go();
     }, onProgress, onError);
+    if (open || CREST.test(url)) return run();
+    wait.push(run);
   };
 })();
 </script>""")

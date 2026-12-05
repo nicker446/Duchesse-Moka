@@ -1,4 +1,4 @@
-<!-- ===== Japanese notes (落合 2026-12-04, for the Vercel site): a hint under the crest while the page waits for its click,
+<!-- ===== Japanese notes (落合 2026-12-04, for the Vercel site; the hint under the crest went on 2026-12-05, when the crest became the loading),
      and a colophon below the relief: the brand, the four coffees and a note that this is a concept site.
      Faces: Mincho for the Japanese (Hiragino on Apple devices, Yu Mincho on Windows, Shippori Mincho from Google Fonts
      elsewhere) and the same roundhand as the cards for the Latin names (Snell Roundhand on Apple devices, Pinyon Script
@@ -13,21 +13,6 @@
   --ja-ink: #6a6056;          /* warm grey of the carving's shade */
   --ja-ink2: #93897e;
 }
-/* the hint: under the crest while it waits in the middle of the screen; gone once the crest is touched */
-.crest-hint {
-  position: absolute; left: -30%; right: -30%; top: calc(100% + 1.6em);
-  display: flex; align-items: center; justify-content: center; gap: 1.1em;
-  font: 400 clamp(11px, 0.92vw, 14px)/1 var(--ja-mincho); letter-spacing: 0.42em; text-indent: 0.42em;
-  color: var(--ja-ink); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.75);
-  font-feature-settings: "palt";
-  opacity: 0; transition: opacity 1.4s ease; pointer-events: none; white-space: nowrap;
-}
-.crest-hint::before, .crest-hint::after { content: ""; width: 3.2em; height: 1px; background: linear-gradient(90deg, transparent, var(--ja-ink2)); }
-.crest-hint::after { background: linear-gradient(90deg, var(--ja-ink2), transparent); }
-.crest-hint.on { opacity: 0.85; animation: crest-hint-breathe 4.8s ease-in-out 1.4s infinite; }
-@keyframes crest-hint-breathe { 50% { opacity: 0.45; } }
-@media (prefers-reduced-motion: reduce) { .crest-hint.on { animation: none; } }
-
 /* the colophon: the paper carries on below the relief */
 .colophon {
   position: relative; z-index: 1;
@@ -85,18 +70,3 @@
     <p class="co-fine"><span class="co-script" lang="en">Concept site</span>このサイトは、架空のコーヒーブランドのための<br>コンセプトサイトです。</p>
   </div>
 </footer>
-<script>
-// the hint shows while the crest waits for its click (also after the replay button), once the page has settled
-(() => {
-  const wrap = document.getElementById('crestWrap');
-  if (!wrap) return;
-  const hint = document.createElement('div');
-  hint.className = 'crest-hint'; hint.lang = 'ja'; hint.textContent = '紋章に、そっと触れて';
-  wrap.appendChild(hint);
-  const t0 = performance.now();
-  setInterval(() => {
-    const I = window.DM_INTRO;
-    hint.classList.toggle('on', !!I && I.stage === 'waiting' && !!window.DM_CREST_IN && performance.now() - t0 > 1600);   // 落合 2026-12-05: not before the crest itself
-  }, 150);
-})();
-</script>

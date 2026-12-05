@@ -32,6 +32,10 @@ def main():
     for f in sorted((S / 'cardtext').glob('*.png')):
         if '_p.' not in f.name and '_p_' not in f.name: shrink(f, OUT / 'cardtext' / f.name, .55)   # (the phone layout's own are not used)
     for f in sorted((S / 'cards').glob('*.jpg')): shrink(f, OUT / 'cards' / f.name, .6)
+    # 落合 2026-12-05: the crest is the loading now, so it must arrive first: the public site reads a WebP copy of it
+    # (about a quarter of the PNG; the letters' alpha exact, their shade within a step or two)
+    Image.open(S / 'logo.png').save(S / 'logo.webp', quality=92, alpha_quality=100, method=6)
+    print('site/logo.webp written,', round((S / 'logo.webp').stat().st_size / 1e3), 'KB')
     tot = sum(f.stat().st_size for f in OUT.rglob('*') if f.is_file())
     print('site/pc_light written,', round(tot / 1e6, 2), 'MB')
 
